@@ -4,16 +4,16 @@ import { ArrowLeft, ShieldCheck } from "@phosphor-icons/react";
 import { useAuth } from "../context/auth";
 import { PieDePagina } from "../components/PieDePagina";
 
-// Aviso de privacidad (Ley N.º 19.628 modificada por la Ley N.º 21.719, vigente desde el 1 de
-// diciembre de 2026). Pagina publica, fuera de ProtectedRoute: la tiene que poder leer cualquiera,
-// incluso antes de iniciar sesion o una visita que abre el link de su QR.
+// Aviso de privacidad (Ley N.º 19.628 modificada por la Ley N.º 21.719, que rige desde el 15 de
+// octubre de 2027 segun la Ley N.º 21.855). Pagina publica, fuera de ProtectedRoute: la tiene que
+// poder leer cualquiera, incluso antes de iniciar sesion o una visita que abre el link de su QR.
 //
 // El texto sirve para cualquier comunidad: no muestra datos de relleno. Con la sesion iniciada
 // nombra el condominio de la persona. Los plazos de conservacion (PLAZOS) son una propuesta: cada
 // comunidad debe confirmarlos, idealmente con alguien con formacion legal, antes de usar la app
 // con residentes reales.
 const REGION_SERVIDORES = "Estados Unidos";
-const ULTIMA_ACTUALIZACION = "16 de noviembre de 2026";
+const ULTIMA_ACTUALIZACION = "12 de diciembre de 2026";
 
 const DATOS: [string, string, string, string][] = [
   [
@@ -241,8 +241,8 @@ export default function Privacidad() {
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              Render Services, Inc. aloja la app y la base de datos en servidores ubicados en {REGION_SERVIDORES}.
-              Esto es una transferencia internacional de datos.
+              Render Services, Inc. aloja la app y Supabase, Inc. aloja la base de datos, ambos en servidores
+              ubicados en {REGION_SERVIDORES}. Esto es una transferencia internacional de datos.
             </li>
             <li>
               Los servicios de notificación de cada navegador (Google para Chrome y Android, Mozilla para Firefox, Apple para
@@ -277,8 +277,8 @@ export default function Privacidad() {
         <Seccion id="seguridad" titulo="7. Seguridad, datos sensibles, menores y cambios">
           <p>
             <strong>Seguridad.</strong> Las contraseñas se guardan cifradas, la conexión viaja por HTTPS, las sesiones
-            expiran y se invalidan al cambiar la contraseña, y los códigos QR van firmados y caducan. Si ocurre una
-            vulneración que ponga en riesgo tus datos, la informaremos a la Agencia y, cuando corresponda, a ti.
+            expiran y se invalidan al cambiar la contraseña, y los códigos QR son aleatorios, no contienen datos
+            personales y caducan. Si ocurre una vulneración que ponga en riesgo tus datos, la informaremos a la Agencia y, cuando corresponda, a ti.
           </p>
           <p>
             <strong>Datos sensibles.</strong> Una alerta SOS de tipo Ambulancia puede revelar que alguien necesitó atención
