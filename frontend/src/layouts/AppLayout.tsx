@@ -1,15 +1,15 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import clsx from "clsx";
-import { Bell, Buildings, List, Moon, SignOut, Sun, Trash, UserCircle, X } from "@phosphor-icons/react";
+import { Buildings, List, Moon, SignOut, Sun, UserCircle, X } from "@phosphor-icons/react";
 import { useAuth } from "../context/auth";
 import { useTheme } from "../context/tema";
 import { useConfirm } from "../context/confirmar";
 import { notificacionesApi } from "../api/endpoints";
-import { NOTIFICACION_SOS_CLASE } from "../lib/badges";
 import { BannerModoDemo } from "../components/BannerModoDemo";
 import { BotonSOS } from "../components/BotonSOS";
+import { CampanaNotificaciones } from "../components/CampanaNotificaciones";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { PieDePagina } from "../components/PieDePagina";
 import { desactivarPush } from "../lib/push";
@@ -49,7 +49,6 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
   const navigate = useNavigate();
   const location = useLocation();
   const [notificaciones, setNotificaciones] = useState<Notificacion[]>([]);
-  const [panelAbierto, setPanelAbierto] = useState(false);
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
   // Menu lateral en escritorio: el residente parte con el oculto (su inicio ya
   // tiene accesos rapidos grandes y ver ~9 opciones de entrada lo abrumaba);
@@ -70,7 +69,6 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
     if (esEscritorio) setSidebarAbierto((v) => !v);
     else setMenuMovilAbierto(true);
   }
-  const panelRef = useRef<HTMLDivElement>(null);
   const cerrarMenuRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -95,17 +93,6 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
   }, [esEscritorio]);
 
   useEffect(() => {
-    if (!panelAbierto) return;
-    function alClickearFuera(e: MouseEvent) {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setPanelAbierto(false);
-      }
-    }
-    document.addEventListener("mousedown", alClickearFuera);
-    return () => document.removeEventListener("mousedown", alClickearFuera);
-  }, [panelAbierto]);
-
-  useEffect(() => {
     let activo = true;
     function cargar() {
       notificacionesApi.listar().then((data) => {
@@ -119,8 +106,6 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
       clearInterval(intervalo);
     };
   }, []);
-
-  const noLeidas = notificaciones.filter((n) => !n.leida).length;
 
   async function handleLogout() {
     // La suscripcion push queda ligada al navegador, no a la sesion: sin esto,
@@ -138,7 +123,6 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
       notificacionesApi.leer(n.id).catch(() => {});
       setNotificaciones((prev) => prev.map((item) => (item.id === n.id ? { ...item, leida: true } : item)));
     }
-    setPanelAbierto(false);
     const ruta = n.entidadTipo ? RUTA_POR_ENTIDAD[n.entidadTipo] : undefined;
     if (!ruta) return;
     // Incidencias, encomiendas y cobros de gastos comunes abren su detalle directamente (?ver=<id>).
@@ -302,113 +286,6 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
                 <Moon size={19} weight={tema === "oscuro" ? "fill" : "regular"} />
               </button>
             </div>
-            <div className="sm:relative" ref={panelRef}>
-              <button
-                className="relative rounded-lg p-2 max-sm:p-3 max-[359px]:p-2.5 text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                onClick={() => setPanelAbierto((v) => !v)}
-                // El numero visible del globo forma parte del nombre (WCAG 2.5.3).
-                aria-label={noLeidas > 0 ? `Notificaciones, ${noLeidas > 9 ? "9+" : noLeidas} sin leer` : "Notificaciones"}
-                aria-expanded={panelAbierto}
-              >
-                <motion.span
-                  className="block"
-                  animate={noLeidas > 0 ? { rotate: [0, -12, 10, -6, 0] } : {}}
-                  transition={{ duration: 0.6, repeat: noLeidas > 0 ? Infinity : 0, repeatDelay: 3 }}
-                >
-                  <Bell size={20} weight={noLeidas > 0 ? "fill" : "regular"} className={noLeidas > 0 ? "text-accent-500" : undefined} />
-                </motion.span>
-                {noLeidas > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
-                    {noLeidas > 9 ? "9+" : noLeidas}
-                  </span>
-                )}
-              </button>
-              <AnimatePresence>
-                {panelAbierto && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                    transition={{ duration: 0.15 }}
-                    className="absolute inset-x-3 top-full z-30 mt-2 rounded-xl border border-slate-200 bg-white shadow-lg sm:inset-x-auto sm:right-0 sm:top-auto sm:w-80 dark:border-slate-700 dark:bg-slate-800"
-                  >
-                    <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-700/60">
-                      <span className="text-sm font-semibold dark:text-white">Notificaciones</span>
-                      <div className="flex items-center gap-3">
-                        {noLeidas > 0 && (
-                          <button
-                            className="text-xs text-brand-600 hover:underline dark:text-brand-400 max-sm:min-h-11"
-                            onClick={() => {
-                              notificacionesApi.leerTodas().then(() =>
-                                setNotificaciones((prev) => prev.map((n) => ({ ...n, leida: true })))
-                              );
-                            }}
-                          >
-                            Marcar todas como leídas
-                          </button>
-                        )}
-                        {notificaciones.length > 0 && (
-                          <button className="text-xs text-slate-500 hover:underline dark:text-slate-400 max-sm:min-h-11" onClick={eliminarTodasNotificaciones}>
-                            Borrar todas
-                          </button>
-                        )}
-                        <button
-                          onClick={() => setPanelAbierto(false)}
-                          className="rounded-lg p-1 max-sm:p-3 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-700 dark:hover:text-slate-300"
-                          aria-label="Cerrar notificaciones"
-                        >
-                          <X size={16} />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="max-h-[min(20rem,calc(100dvh-9rem))] overflow-y-auto">
-                      {notificaciones.length === 0 ? (
-                        <p className="px-4 py-6 text-center text-xs text-slate-400 dark:text-slate-500">Sin notificaciones.</p>
-                      ) : (
-                        notificaciones.map((n) => {
-                          const clicable = Boolean(n.entidadTipo && RUTA_POR_ENTIDAD[n.entidadTipo]);
-                          const sos = NOTIFICACION_SOS_CLASE[n.tipo];
-                          return (
-                            <div
-                              key={n.id}
-                              className={clsx(
-                                "relative border-b border-slate-50 text-sm dark:border-slate-700/40",
-                                sos ? sos.caja : !n.leida && "bg-brand-50/60 dark:bg-brand-500/10"
-                              )}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => abrirNotificacion(n)}
-                                disabled={!clicable}
-                                className={clsx(
-                                  "block w-full px-4 py-3 pr-10 max-sm:pr-14 text-left transition-colors",
-                                  clicable && (sos ? "cursor-pointer" : "cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/40")
-                                )}
-                              >
-                                <p className={clsx("font-medium", sos ? sos.titulo : "text-slate-800 dark:text-slate-100")}>{n.titulo}</p>
-                                <p className={clsx("mt-0.5 text-xs", sos ? sos.mensaje : "text-slate-500 dark:text-slate-400")}>{n.mensaje}</p>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => eliminarNotificacion(n.id)}
-                                className={clsx(
-                                  "absolute right-1 top-1.5 rounded-lg p-1.5 max-sm:p-3.5 transition-colors hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-500/20 dark:hover:text-red-400",
-                                  sos ? sos.titulo : "text-slate-400 dark:text-slate-500"
-                                )}
-                                aria-label="Eliminar notificación"
-                                title="Eliminar notificación"
-                              >
-                                <Trash size={14} />
-                              </button>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
             {/* En celular solo se ve el circulo de la foto (el nombre no cabe junto a "Salir"). */}
             <Link
               to="/perfil"
@@ -430,6 +307,17 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
                 )}
               </div>
             </Link>
+            {/* Campana a la derecha del perfil */}
+            <CampanaNotificaciones
+              notificaciones={notificaciones}
+              tieneDetalle={(n) => Boolean(n.entidadTipo && RUTA_POR_ENTIDAD[n.entidadTipo])}
+              onAbrir={abrirNotificacion}
+              onEliminar={eliminarNotificacion}
+              onLeerTodas={() => {
+                notificacionesApi.leerTodas().then(() => setNotificaciones((prev) => prev.map((n) => ({ ...n, leida: true }))));
+              }}
+              onEliminarTodas={eliminarTodasNotificaciones}
+            />
             <button
               onClick={handleLogout}
               className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 max-sm:min-h-11 max-[359px]:px-2 text-xs font-medium text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-600 dark:text-slate-300 dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-400"
