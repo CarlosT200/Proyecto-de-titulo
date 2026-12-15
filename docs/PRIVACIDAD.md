@@ -63,7 +63,7 @@ Transferencia internacional **[R]**: los servidores están fuera de Chile; el av
 ## 5. Minimización y seguridad aplicadas
 
 - Conserjería no ve correos ni teléfonos; otros residentes no ven datos ajenos.
-- El QR es un código aleatorio **sin datos personales** y caduca en ~90 s (credencial) o al usarse.
+- El QR es un código aleatorio **sin datos personales** y caduca en ~60 s (credencial) o al usarse.
 - Las contraseñas solo se guardan como hash; las sesiones, como hash del token.
 - Los logs no guardan IP, cuerpos de solicitud, tokens ni códigos QR (redacción automática).
 - Archivos verificados por su contenido y entregados solo a quien corresponde.

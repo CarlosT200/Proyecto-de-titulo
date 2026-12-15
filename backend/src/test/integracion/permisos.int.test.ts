@@ -49,6 +49,7 @@ const RUTAS: Ruta[] = [
   { metodo: "get", ruta: "/api/reservas/mias", roles: [Rol.RESIDENTE] },
   { metodo: "get", ruta: "/api/reservas", roles: [Rol.ADMIN] },
   { metodo: "patch", ruta: `/api/reservas/${ID}/cancelar`, roles: TODOS },
+  { metodo: "patch", ruta: `/api/reservas/${ID}/ocultar`, roles: [Rol.RESIDENTE] },
   // multas
   { metodo: "post", ruta: "/api/multas", roles: [Rol.ADMIN] },
   { metodo: "get", ruta: "/api/multas/mias", roles: [Rol.RESIDENTE] },
@@ -82,6 +83,7 @@ const RUTAS: Ruta[] = [
   { metodo: "get", ruta: `/api/qr/visitas/${ID}/qr`, roles: [Rol.RESIDENTE] },
   { metodo: "post", ruta: "/api/qr/visitas/rapida", roles: [Rol.RESIDENTE] },
   { metodo: "patch", ruta: `/api/qr/visitas/${ID}/revocar`, roles: [Rol.RESIDENTE] },
+  { metodo: "patch", ruta: `/api/qr/visitas/${ID}/ocultar`, roles: [Rol.RESIDENTE] },
   { metodo: "post", ruta: "/api/qr/validar", roles: [Rol.CONSERJE] },
   { metodo: "get", ruta: "/api/qr/accesos", roles: [Rol.ADMIN, Rol.CONSERJE] },
   // documentos

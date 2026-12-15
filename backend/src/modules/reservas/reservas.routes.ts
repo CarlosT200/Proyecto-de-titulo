@@ -14,5 +14,6 @@ router.post("/", requireRole(Rol.RESIDENTE), asyncHandler(controller.crearReserv
 router.get("/mias", requireRole(Rol.RESIDENTE), asyncHandler(controller.misReservasController));
 router.get("/", requireRole(Rol.ADMIN), asyncHandler(controller.listarReservasController));
 router.patch("/:id/cancelar", asyncHandler(controller.cancelarReservaController));
+router.patch("/:id/ocultar", requireRole(Rol.RESIDENTE), asyncHandler(controller.ocultarReservaController));
 
 export default router;

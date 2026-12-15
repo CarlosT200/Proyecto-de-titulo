@@ -47,7 +47,7 @@ operar, respaldar y explicar.
 
 ## 3. Matriz de roles (autorización en el backend)
 
-La matriz completa de 84 rutas está automatizada en
+La matriz completa de 86 rutas está automatizada en
 [`backend/src/test/integracion/permisos.int.test.ts`](../backend/src/test/integracion/permisos.int.test.ts):
 para cada ruta y cada rol comprueba que los permitidos pasan y los demás reciben 403, que sin sesión
 todo responde 401, y que ninguna ruta nueva queda sin declarar. Resumen:

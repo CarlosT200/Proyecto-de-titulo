@@ -136,7 +136,7 @@ export function CredencialResidente({
           </div>
         )}
 
-        {/* Anillo que se va cerrando hasta que el codigo se renueva (por seguridad, cada minuto).
+        {/* Anillo que se va cerrando hasta que el codigo se renueva (por seguridad, cada 30 segundos).
             Alineado a la izquierda y con el texto acotado: en el celular el boton flotante de SOS
             ocupa siempre la esquina inferior derecha, asi el estado no queda nunca tapado por el. */}
         <div className="mt-4 flex items-center justify-start gap-3">

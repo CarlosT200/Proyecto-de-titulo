@@ -179,7 +179,7 @@ export function CalendarioReservas({
 
 // Selector visual de franjas horarias (bloques de 1 hora) del espacio para el dia elegido. Muestra
 // TODAS las horas; las ya reservadas aparecen tachadas y no se pueden tocar, y las que ya pasaron (si
-// el dia es hoy) quedan deshabilitadas. El residente toca la hora de inicio y luego la de termino.
+// el dia es hoy) quedan deshabilitadas. El residente toca una hora, y la siguiente si necesita mas.
 export function SelectorHoras({
   espacio,
   fecha,
@@ -215,32 +215,24 @@ export function SelectorHoras({
   const selFin = horaFin ? aMinutos(horaFin) : -1;
   const haySeleccion = selIni >= 0 && selFin > selIni;
 
-  // Primer toque: fija el inicio (bloque de 1 hora). Segundo toque: fija el término y arma el rango.
-  // Tercer toque: empieza de nuevo. Al cambiar de día o espacio se reinicia el anclaje.
-  const [ancla, setAncla] = useState<number | null>(null);
-  useEffect(() => {
-    setAncla(null);
-  }, [espacio.id, fecha]);
-
+  // Un toque elige una hora. Tocar la hora de al lado alarga la reserva y tocar una separada empieza de
+  // nuevo en ella, asi nunca se marcan horas que no se tocaron. Tocar una ya elegida la quita (si esta en
+  // el medio, se queda solo con esa).
   function elegir(f: (typeof franjas)[number]) {
     if (f.ocupado || f.pasado) return;
-    if (ancla === null) {
-      setAncla(f.iniMin);
-      onCambio(f.ini, f.fin);
+    const elegida = haySeleccion && f.iniMin >= selIni && f.finMin <= selFin;
+    if (elegida) {
+      const esPrimera = f.iniMin === selIni;
+      const esUltima = f.finMin === selFin;
+      if (esPrimera && esUltima) onCambio("", "");
+      else if (esUltima) onCambio(horaInicio, f.ini);
+      else if (esPrimera) onCambio(f.fin, horaFin);
+      else onCambio(f.ini, f.fin);
       return;
     }
-    const anclaFin = Math.min(ancla + 60, cierra);
-    const lo = Math.min(ancla, f.iniMin);
-    const hi = Math.max(anclaFin, f.finMin);
-    // Si entre el inicio y el término hay alguna franja ocupada o pasada, no se puede: reinicia ahí.
-    const bloqueada = franjas.some((s) => s.iniMin >= lo && s.finMin <= hi && (s.ocupado || s.pasado));
-    if (bloqueada) {
-      setAncla(f.iniMin);
-      onCambio(f.ini, f.fin);
-    } else {
-      onCambio(hhmm(lo), hhmm(hi));
-      setAncla(null);
-    }
+    if (haySeleccion && f.iniMin === selFin) onCambio(horaInicio, f.fin);
+    else if (haySeleccion && f.finMin === selIni) onCambio(f.ini, horaFin);
+    else onCambio(f.ini, f.fin);
   }
 
   if (franjas.length === 0) return null;
@@ -249,7 +241,7 @@ export function SelectorHoras({
     <div>
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Elige el horario</p>
-        <p className="text-xs text-slate-500 dark:text-slate-400">Toca inicio y término</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">¿Más de una hora? Toca también la siguiente</p>
       </div>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6" role="group" aria-label="Horarios disponibles">
         {franjas.map((f) => {

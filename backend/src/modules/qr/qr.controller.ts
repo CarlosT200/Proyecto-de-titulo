@@ -35,6 +35,10 @@ export async function revocarVisitaController(req: Request, res: Response) {
   res.json(await service.revocarVisita(req.auth!.condominioId, req.auth!.sub, req.params.id));
 }
 
+export async function ocultarVisitaController(req: Request, res: Response) {
+  res.json(await service.ocultarVisita(req.auth!.condominioId, req.auth!.sub, req.params.id));
+}
+
 export async function validarQrController(req: Request, res: Response) {
   const { token } = validarQrSchema.parse(req.body);
   const resultado = await service.validarQr(req.auth!.condominioId, req.auth!.sub, token);

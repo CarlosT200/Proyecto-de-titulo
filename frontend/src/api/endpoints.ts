@@ -119,6 +119,7 @@ export const reservasApi = {
   mias: () => api.get<Reserva[]>("/reservas/mias").then((r) => r.data),
   listarTodas: () => api.get<Reserva[]>("/reservas").then((r) => r.data),
   cancelar: (id: string) => api.patch<Reserva>(`/reservas/${id}/cancelar`).then((r) => r.data),
+  ocultar: (id: string) => api.patch(`/reservas/${id}/ocultar`).then((r) => r.data),
 };
 
 // --- Multas (HU-06, HU-07) ---
@@ -207,6 +208,7 @@ export const qrApi = {
       })
       .then((r) => r.data),
   revocarVisita: (visitaId: string) => api.patch(`/qr/visitas/${visitaId}/revocar`).then((r) => r.data),
+  ocultarVisita: (visitaId: string) => api.patch(`/qr/visitas/${visitaId}/ocultar`).then((r) => r.data),
   validar: (token: string) =>
     api
       .post<{ resultado: "AUTORIZADO" | "RECHAZADO"; motivo: string; detalle?: DetalleAccesoData }>("/qr/validar", {

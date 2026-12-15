@@ -9,12 +9,12 @@ import { ConflictError, NotFoundError } from "../../lib/errors";
 import { env } from "../../config/env";
 import { QR_LOGO_SVG } from "../../lib/qrLogo";
 
-// Vigencia REAL del QR del residente en el servidor. La credencial rota en pantalla cada ~60s (ver
+// Vigencia REAL del QR del residente en el servidor. La credencial rota en pantalla cada ~30s (ver
 // ResidenteQR.tsx) y cada rotación revoca el QR anterior; pero si el residente cierra la app o pierde
-// internet, deja de rotar. Por eso el servidor también caduca el último QR por sí solo en ~90s: una
-// captura de pantalla del código no sirve pasado ese minuto y medio, pase lo que pase en el teléfono.
-// 90s da ~30s de margen sobre la rotación de 60s para la latencia de red.
-const VIGENCIA_QR_RESIDENTE_SEGUNDOS = 90;
+// internet, deja de rotar. Por eso el servidor también caduca el último QR por sí solo en ~60s: una
+// captura de pantalla del código no sirve pasado ese minuto, pase lo que pase en el teléfono.
+// 60s da ~30s de margen sobre la rotación de 30s para la latencia de red.
+const VIGENCIA_QR_RESIDENTE_SEGUNDOS = 60;
 // Pixeles por modulo del QR (entero, para que los bordes salgan nitidos: con un ancho fijo cada
 // modulo medía 3,7 px con bordes borrosos). El codigo es corto (22 caracteres), asi que el QR es
 // de ~41 modulos y la imagen de ~390 px.
@@ -66,7 +66,7 @@ async function codigoManualUnico(): Promise<string> {
 }
 
 // HU-17: generar QR de residente. Token opaco sin datos personales (RNF-09) y con vigencia corta en
-// el servidor (~90s, RNF-08): el código caduca solo aunque el teléfono quede sin conexión.
+// el servidor (~60s, RNF-08): el código caduca solo aunque el teléfono quede sin conexión.
 export async function generarQrResidente(condominioId: string, usuarioId: string) {
   await prisma.qrToken.updateMany({
     where: { usuarioId, tipo: TipoQrToken.RESIDENTE, revocado: false },
@@ -113,7 +113,7 @@ export async function crearVisita(
 
 export async function listarMisVisitas(residenteId: string) {
   return prisma.visita.findMany({
-    where: { residenteId },
+    where: { residenteId, ocultaParaResidente: false },
     include: { qrToken: { select: { expiraEn: true, revocado: true, usosRealizados: true } } },
     orderBy: { createdAt: "desc" },
     take: LIMITE_LISTADO,
@@ -211,6 +211,19 @@ export async function revocarVisita(condominioId: string, residenteId: string, v
   ]);
 
   return { revocado: true };
+}
+
+// El residente quita de su historial una visita usada, revocada o vencida. No se borra: el registro de
+// accesos de porteria queda igual. Una visita vigente no se puede ocultar, se revoca.
+export async function ocultarVisita(condominioId: string, residenteId: string, visitaId: string) {
+  const visita = await prisma.visita.findFirst({ where: { id: visitaId, condominioId, residenteId } });
+  if (!visita) throw new NotFoundError("Visita no encontrada.");
+  if (visita.estado === EstadoVisita.VIGENTE && visita.periodoFin.getTime() > Date.now()) {
+    throw new ConflictError("Esta visita sigue vigente. Revócala antes de quitarla de tu historial.");
+  }
+
+  await prisma.visita.update({ where: { id: visitaId }, data: { ocultaParaResidente: true } });
+  return { ocultada: true };
 }
 
 interface ResultadoValidacion {

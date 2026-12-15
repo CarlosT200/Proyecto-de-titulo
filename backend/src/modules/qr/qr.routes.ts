@@ -49,6 +49,11 @@ router.patch(
   requireRole(Rol.RESIDENTE),
   asyncHandler(controller.revocarVisitaController)
 );
+router.patch(
+  "/visitas/:id/ocultar",
+  requireRole(Rol.RESIDENTE),
+  asyncHandler(controller.ocultarVisitaController)
+);
 
 // HU-18 / HU-21
 router.post("/validar", requireRole(Rol.CONSERJE), validarLimiter, asyncHandler(controller.validarQrController));

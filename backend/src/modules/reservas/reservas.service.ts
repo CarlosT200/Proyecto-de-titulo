@@ -116,7 +116,7 @@ export async function crearReserva(
 
 export async function listarMisReservas(usuarioId: string) {
   return prisma.reserva.findMany({
-    where: { usuarioId },
+    where: { usuarioId, ocultaParaResidente: false },
     include: { espacioComun: true },
     orderBy: { fecha: "desc" },
     take: LIMITE_LISTADO,
@@ -161,4 +161,19 @@ export async function cancelarReserva(
     data: { estado: EstadoReserva.CANCELADA },
     include: { espacioComun: { select: { nombre: true } } },
   });
+}
+
+// El residente quita de su historial una reserva terminada o cancelada. No se borra el registro: la
+// administracion lo sigue viendo. Una reserva pendiente no se puede ocultar, se cancela.
+export async function ocultarReserva(condominioId: string, usuarioId: string, reservaId: string) {
+  const reserva = await prisma.reserva.findFirst({
+    where: { id: reservaId, usuarioId, espacioComun: { condominioId } },
+  });
+  if (!reserva) throw new NotFoundError("Reserva no encontrada.");
+  if (reserva.estado === EstadoReserva.CONFIRMADA && !yaPaso(reserva.fecha.toISOString().slice(0, 10), reserva.horaFin)) {
+    throw new ConflictError("Esta reserva sigue pendiente. Cancélala antes de quitarla de tu historial.");
+  }
+
+  await prisma.reserva.update({ where: { id: reservaId }, data: { ocultaParaResidente: true } });
+  return { ocultada: true };
 }

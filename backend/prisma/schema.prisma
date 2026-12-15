@@ -273,13 +273,15 @@ model EspacioComun {
 }
 
 model Reserva {
-  id             String        @id @default(uuid())
-  espacioComunId String
-  usuarioId      String
-  fecha          DateTime      @db.Date
-  horaInicio     String // HH:mm
-  horaFin        String // HH:mm
-  estado         EstadoReserva @default(CONFIRMADA)
+  id                  String        @id @default(uuid())
+  espacioComunId      String
+  usuarioId           String
+  fecha               DateTime      @db.Date
+  horaInicio          String // HH:mm
+  horaFin             String // HH:mm
+  estado              EstadoReserva @default(CONFIRMADA)
+  // El residente la quito de su historial; la administracion la sigue viendo.
+  ocultaParaResidente Boolean       @default(false)
 
   espacioComun EspacioComun @relation(fields: [espacioComunId], references: [id], onDelete: Cascade)
   usuario      Usuario      @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
@@ -433,16 +435,18 @@ model Comunicado {
 // ------------------------------
 
 model Visita {
-  id            String       @id @default(uuid())
-  condominioId  String
-  residenteId   String
-  nombreVisita  String
-  fecha         DateTime     @db.Date
-  periodoInicio DateTime
-  periodoFin    DateTime
-  observaciones String?
-  soloUnUso     Boolean      @default(false)
-  estado        EstadoVisita @default(VIGENTE)
+  id                  String       @id @default(uuid())
+  condominioId        String
+  residenteId         String
+  nombreVisita        String
+  fecha               DateTime     @db.Date
+  periodoInicio       DateTime
+  periodoFin          DateTime
+  observaciones       String?
+  soloUnUso           Boolean      @default(false)
+  estado              EstadoVisita @default(VIGENTE)
+  // El residente la quito de su historial; el registro de accesos no cambia.
+  ocultaParaResidente Boolean      @default(false)
 
   condominio Condominio @relation(fields: [condominioId], references: [id], onDelete: Cascade)
   residente  Usuario    @relation(fields: [residenteId], references: [id], onDelete: Cascade)

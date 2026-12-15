@@ -29,7 +29,7 @@ El objetivo es que cada actor tenga exactamente lo que necesita:
 ## Funcionalidades
 
 ### 🔐 Control de acceso
-- **Credencial digital con QR** para cada residente, que **rota cada ~60 segundos** por seguridad (si alguien le saca una foto, deja de servir casi de inmediato).
+- **Credencial digital con QR** para cada residente, que **rota cada ~30 segundos** por seguridad (si alguien le saca una foto, deja de servir casi de inmediato).
 - **Código corto de respaldo** para validación manual en portería cuando no se puede escanear.
 - **Invitaciones a visitas** con QR de un solo uso o por un período acotado.
 - **Validación en conserjería** por cámara o a mano, con el resultado (autorizado / rechazado) y el detalle del acceso en pantalla.

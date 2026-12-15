@@ -77,6 +77,51 @@ test.describe("visitas y QR", () => {
   });
 });
 
+test.describe("historial de visitas", () => {
+  test("no hay botón Registrar, se muestran 7 por página y el QR se renueva en 30 segundos", async ({ page }) => {
+    await entrar(page, CUENTAS.residente);
+    for (let i = 1; i <= 16; i++) {
+      expect((await api(page, "POST", "/api/qr/visitas/rapida", { nombreVisita: `Invitado ${i}` })).ok()).toBe(true);
+    }
+    await page.goto("/qr");
+    await expect(page.getByRole("button", { name: "Registrar" })).toHaveCount(0);
+    const texto = await page.getByText(/se renueva en \d+ s/).innerText();
+    expect(Number(texto.match(/(\d+) s/)![1])).toBeLessThanOrEqual(30);
+
+    const paginas = page.getByRole("navigation", { name: "Páginas del historial de visitas" });
+    const filas = page.getByRole("button", { name: "Revocar" });
+    await expect(filas).toHaveCount(7);
+    await paginas.getByRole("button", { name: "Página 2" }).click();
+    await expect(filas).toHaveCount(7);
+    await paginas.getByRole("button", { name: "Página 3" }).click();
+    await expect(paginas.getByRole("button", { name: "Página siguiente" })).toBeVisible();
+  });
+
+  test("la X borra del historial una visita revocada, con confirmación; las vigentes no la tienen", async ({ page }) => {
+    await entrar(page, CUENTAS.residente);
+    const { visitaId } = await (await api(page, "POST", "/api/qr/visitas/rapida", { nombreVisita: "Visita para borrar" })).json();
+    expect((await api(page, "PATCH", `/api/qr/visitas/${visitaId}/ocultar`)).status()).toBe(409);
+    await page.goto("/qr");
+    const equis = page.getByRole("button", { name: /^Borrar del historial: Visita para borrar/ });
+    await expect(page.getByText("Visita para borrar")).toBeVisible();
+    await expect(equis).toHaveCount(0);
+
+    expect((await api(page, "PATCH", `/api/qr/visitas/${visitaId}/revocar`)).ok()).toBe(true);
+    await page.reload();
+    const paginas = page.getByRole("navigation", { name: "Páginas del historial de visitas" });
+    const siguiente = paginas.getByRole("button", { name: "Página siguiente" });
+    await expect(page.getByRole("button", { name: "Revocar" }).first()).toBeVisible();
+    while (!(await equis.isVisible()) && (await siguiente.isEnabled())) await siguiente.click();
+    await equis.click();
+    const aviso = page.getByRole("dialog", { name: "Borrar del historial" });
+    await expect(aviso).toContainText("Visita para borrar");
+    await aviso.getByRole("button", { name: "Sí, borrar" }).click();
+    await expect(page.getByText("Visita borrada de tu historial.")).toBeVisible();
+    const mias = await (await api(page, "GET", "/api/qr/visitas/mias")).json();
+    expect(mias.some((v: { id: string }) => v.id === visitaId)).toBe(false);
+  });
+});
+
 test.describe("encomiendas", () => {
   test("conserjería registra una encomienda y la entrega", async ({ page }) => {
     await entrar(page, CUENTAS.conserje);
@@ -112,6 +157,90 @@ test.describe("reservas", () => {
 
     await page.goto("/reservas");
     await expect(page.getByText("Quincho").first()).toBeVisible();
+  });
+
+  test("el horario parte sin marcar, dos horas separadas no se juntan y el historial se pagina de a 7", async ({ page }) => {
+    await entrar(page, CUENTAS.residente);
+    const espacios = await (await api(page, "GET", "/api/condominio/espacios-comunes?activos=true")).json();
+    const quincho = espacios.find((e: { nombre: string }) => e.nombre === "Quincho");
+    await page.goto("/reservas");
+    await page.getByLabel("Espacio común").selectOption(quincho.id);
+
+    const horas = page.getByRole("group", { name: "Horarios disponibles" });
+    const marcadas = horas.getByRole("button", { pressed: true });
+    // Elige el dia que es dentro de n dias, pasando de mes en el calendario si hace falta.
+    let mesVisible = diaEnChile(0).slice(0, 7);
+    const elegirDia = async (n: number) => {
+      const fecha = diaEnChile(n);
+      if (fecha.slice(0, 7) !== mesVisible) {
+        await page.getByRole("button", { name: "Mes siguiente" }).click();
+        mesVisible = fecha.slice(0, 7);
+      }
+      await page.getByRole("button", { name: new RegExp(`\\b${Number(fecha.slice(8))} de `) }).click();
+    };
+    await elegirDia(1);
+    await expect(horas).toBeVisible();
+    await expect(marcadas).toHaveCount(0);
+    await page.getByRole("button", { name: "Confirmar reserva" }).click();
+    await expect(page.getByText("Elige un horario para tu reserva.")).toBeVisible();
+
+    await horas.getByRole("button", { name: /^17:00 a/ }).click();
+    await horas.getByRole("button", { name: /^11:00 a/ }).click();
+    await expect(marcadas).toHaveCount(1);
+    await elegirDia(2);
+    await expect(marcadas).toHaveCount(0);
+
+    await horas.getByRole("button", { name: /^11:00 a/ }).click();
+    await horas.getByRole("button", { name: /^12:00 a/ }).click();
+    await expect(marcadas).toHaveCount(2);
+    await page.getByRole("button", { name: "Confirmar reserva" }).click();
+    await expect(page.getByRole("dialog")).toContainText("11:00");
+    await page.keyboard.press("Escape");
+    await expect(marcadas).toHaveCount(0);
+
+    for (let i = 0; i < 8; i++) {
+      const r = await api(page, "POST", "/api/reservas", { espacioComunId: quincho.id, fecha: diaEnChile(3 + i), horaInicio: "10:00", horaFin: "11:00" });
+      expect(r.status()).toBe(201);
+      expect((await api(page, "PATCH", `/api/reservas/${(await r.json()).id}/cancelar`)).ok()).toBe(true);
+    }
+    await page.reload();
+    const paginas = page.getByRole("navigation", { name: "Páginas de reservas anteriores" });
+    await paginas.getByRole("button", { name: "Página 2" }).click();
+    await expect(paginas.getByRole("button", { name: "Página 2" })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("la X borra una reserva del historial solo si se confirma, y la administración la conserva", async ({ browser }) => {
+    const page = await browser.newPage();
+    await entrar(page, CUENTAS.residente);
+    const espacios = await (await api(page, "GET", "/api/condominio/espacios-comunes?activos=true")).json();
+    const quincho = espacios.find((e: { nombre: string }) => e.nombre === "Quincho");
+    const creada = await (await api(page, "POST", "/api/reservas", { espacioComunId: quincho.id, fecha: diaEnChile(25), horaInicio: "19:00", horaFin: "20:00" })).json();
+    // pendiente: no se puede ocultar, se cancela
+    expect((await api(page, "PATCH", `/api/reservas/${creada.id}/ocultar`)).status()).toBe(409);
+    expect((await api(page, "PATCH", `/api/reservas/${creada.id}/cancelar`)).ok()).toBe(true);
+
+    await page.goto("/reservas");
+    const equis = page.getByRole("button", { name: /^Borrar del historial: .*19:00$/ });
+    await equis.click();
+    const aviso = page.getByRole("dialog", { name: "Borrar del historial" });
+    await expect(aviso).toContainText("¿Seguro que quieres borrar");
+    await aviso.getByRole("button", { name: "No, volver" }).click();
+    await expect(equis).toBeVisible();
+
+    await equis.click();
+    await aviso.getByRole("button", { name: "Sí, borrar" }).click();
+    await expect(page.getByText("Reserva borrada de tu historial.")).toBeVisible();
+    await expect(equis).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Mis reservas" })).toBeVisible();
+    await expect(equis).toHaveCount(0);
+
+    const admin = await browser.newPage();
+    await entrar(admin, CUENTAS.admin);
+    const todas = await (await api(admin, "GET", "/api/reservas")).json();
+    expect(todas.some((r: { id: string }) => r.id === creada.id)).toBe(true);
+    await page.close();
+    await admin.close();
   });
 });
 

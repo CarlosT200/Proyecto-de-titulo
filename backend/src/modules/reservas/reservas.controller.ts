@@ -43,3 +43,7 @@ export async function cancelarReservaController(req: Request, res: Response) {
   }
   res.json(reserva);
 }
+
+export async function ocultarReservaController(req: Request, res: Response) {
+  res.json(await reservasService.ocultarReserva(req.auth!.condominioId, req.auth!.sub, req.params.id));
+}

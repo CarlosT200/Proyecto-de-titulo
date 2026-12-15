@@ -6,6 +6,9 @@ import { useAsync } from "../../hooks/useAsync";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, Label, PageHeader, Select, Spinner } from "../../components/ui";
 import { BadgeEstadoReserva } from "../../components/Reservas";
 import { CalendarioReservas, SelectorHoras } from "../../components/CalendarioReservas";
+import { BotonQuitar } from "../../components/BotonQuitar";
+import { Paginacion } from "../../components/Paginacion";
+import { usePaginacion } from "../../hooks/usePaginacion";
 import { ModalReservaConfirmada, type DatosReservaConfirmada } from "../../components/ReservaConfirmada";
 import { useAuth } from "../../context/auth";
 import { useAcercarAlAparecer } from "../../hooks/useAcercarAlAparecer";
@@ -17,17 +20,20 @@ import { useToast } from "../../context/toast";
 import { useConfirm } from "../../context/confirmar";
 import type { Reserva } from "../../types";
 
-const ANTERIORES_VISIBLES = 5;
-
 // Una reserva en "Mis reservas". La recien confirmada entra con un movimiento corto y, si la lista quedo
 // fuera de la pantalla (con una columna el formulario esta arriba), se acerca para confirmarlo.
-function FilaReserva({ r, nueva, onCancelar }: { r: Reserva; nueva: boolean; onCancelar?: () => void }) {
+function FilaReserva({ r, nueva, onCancelar, onQuitar }: { r: Reserva; nueva: boolean; onCancelar?: () => void; onQuitar?: () => void }) {
   const ref = useAcercarAlAparecer<HTMLLIElement>(nueva, 1023);
   return (
     <li ref={ref} className={clsx("px-5 py-3", nueva && "animate-aparece")}>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 break-words text-sm font-medium text-slate-900 dark:text-slate-100">{r.espacioComun.nombre}</p>
-        <BadgeEstadoReserva estado={estadoVisible(r)} />
+        <div className="flex shrink-0 items-center gap-1">
+          <BadgeEstadoReserva estado={estadoVisible(r)} />
+          {onQuitar && (
+            <BotonQuitar className="-my-1.5 -mr-2 max-sm:-my-3" etiqueta={`Borrar del historial: ${r.espacioComun.nombre}, ${formatFecha(r.fecha)}, ${r.horaInicio}`} onClick={onQuitar} />
+          )}
+        </div>
       </div>
       <p className="mt-0.5 text-sm tabular-nums text-slate-600 dark:text-slate-300">
         {formatFecha(r.fecha)} · {r.horaInicio} - {r.horaFin}
@@ -56,8 +62,8 @@ export default function ResidenteReservas() {
 
   const [espacioComunId, setEspacioComunId] = useState("");
   const [fecha, setFecha] = useState(hoyLocal());
-  const [horaInicio, setHoraInicio] = useState("10:00");
-  const [horaFin, setHoraFin] = useState("12:00");
+  const [horaInicio, setHoraInicio] = useState("");
+  const [horaFin, setHoraFin] = useState("");
   const [ocupados, setOcupados] = useState<{ horaInicio: string; horaFin: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -65,8 +71,14 @@ export default function ResidenteReservas() {
   const [versionCalendario, setVersionCalendario] = useState(0);
   const [confirmada, setConfirmada] = useState<DatosReservaConfirmada | null>(null);
   const { usuario } = useAuth();
-  const [verTodasLasAnteriores, setVerTodasLasAnteriores] = useState(false);
   const [nuevaId, setNuevaId] = useState<string | null>(null);
+
+  // Otro espacio u otro día: se parte sin horario elegido, nunca con el de la selección anterior.
+  function cambiarHorario(inicio: string, fin: string) {
+    setHoraInicio(inicio);
+    setHoraFin(fin);
+    setError(null);
+  }
 
   // Vuelve a consultar la ocupación del día al cambiar de espacio/fecha y también tras reservar o
   // cancelar (versionCalendario), para que las franjas ocupadas del selector queden siempre al día.
@@ -91,12 +103,18 @@ export default function ResidenteReservas() {
   const proximas = ordenadas.filter(esProxima);
   const anteriores = ordenadas.filter((r) => !esProxima(r));
   const proxima = proximas[0];
+  const pagProximas = usePaginacion(proximas);
+  const pagAnteriores = usePaginacion(anteriores);
   // La tarjeta de arriba se mueve solo cuando cambia la reserva mostrada (nueva, cancelada), no al cargar.
   const pulsoProxima = usePulsoAlCambiar(proxima?.id ?? "");
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!horaInicio || !horaFin) {
+      setError("Elige un horario para tu reserva.");
+      return;
+    }
     setEnviando(true);
     try {
       const creada = await reservasApi.crear({ espacioComunId, fecha, horaInicio, horaFin });
@@ -110,6 +128,8 @@ export default function ResidenteReservas() {
         horaFin,
         condominio: usuario?.condominio?.nombre,
       });
+      cambiarHorario("", "");
+      pagProximas.setPagina(1);
       recargarReservas();
     } catch (err) {
       setError(mensajeError(err));
@@ -136,7 +156,20 @@ export default function ResidenteReservas() {
     }
   }
 
-  const anterioresVisibles = verTodasLasAnteriores ? anteriores : anteriores.slice(0, ANTERIORES_VISIBLES);
+  async function quitar(r: Reserva) {
+    const ok = await confirmar(
+      `¿Seguro que quieres borrar de tu historial la reserva de ${r.espacioComun.nombre} del ${formatFecha(r.fecha)} (${r.horaInicio} - ${r.horaFin})? No podrás recuperarla. La administración conserva su registro.`,
+      { titulo: "Borrar del historial", textoConfirmar: "Sí, borrar", textoCancelar: "No, volver" }
+    );
+    if (!ok) return;
+    try {
+      await reservasApi.ocultar(r.id);
+      toast.info("Reserva borrada de tu historial.");
+      recargarReservas();
+    } catch (err) {
+      toast.error(mensajeError(err, "No se pudo borrar la reserva."));
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -176,7 +209,7 @@ export default function ResidenteReservas() {
           <form onSubmit={handleSubmit} className="space-y-3 p-5">
             <div>
               <Label htmlFor="campo-reservas-1">Espacio común</Label>
-              <Select id="campo-reservas-1" required value={espacioComunId} onChange={(e) => setEspacioComunId(e.target.value)}>
+              <Select id="campo-reservas-1" required value={espacioComunId} onChange={(e) => { setEspacioComunId(e.target.value); cambiarHorario("", ""); }}>
                 <option value="">Selecciona un espacio</option>
                 {espacios?.map((esp) => (
                   <option key={esp.id} value={esp.id}>
@@ -191,7 +224,7 @@ export default function ResidenteReservas() {
                   <span className="font-medium text-slate-700 dark:text-slate-300">Día</span>
                   <span className="font-medium text-brand-700 dark:text-brand-300">{fechaConDia(fecha)}</span>
                 </p>
-                <CalendarioReservas espacio={espacioSeleccionado} fecha={fecha} onElegir={setFecha} version={versionCalendario} />
+                <CalendarioReservas espacio={espacioSeleccionado} fecha={fecha} onElegir={(dia) => { setFecha(dia); cambiarHorario("", ""); }} version={versionCalendario} />
               </div>
             ) : (
               <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
@@ -206,7 +239,7 @@ export default function ResidenteReservas() {
                   ocupados={ocupados}
                   horaInicio={horaInicio}
                   horaFin={horaFin}
-                  onCambio={(i, f) => { setHoraInicio(i); setHoraFin(f); }}
+                  onCambio={cambiarHorario}
                 />
 
                 <details className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
@@ -216,11 +249,11 @@ export default function ResidenteReservas() {
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <div>
                       <Label htmlFor="campo-reservas-3">Desde</Label>
-                      <Input id="campo-reservas-3" type="time" required value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} />
+                      <Input id="campo-reservas-3" type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} />
                     </div>
                     <div>
                       <Label htmlFor="campo-reservas-4">Hasta</Label>
-                      <Input id="campo-reservas-4" type="time" required value={horaFin} onChange={(e) => setHoraFin(e.target.value)} />
+                      <Input id="campo-reservas-4" type="time" value={horaFin} onChange={(e) => setHoraFin(e.target.value)} />
                     </div>
                   </div>
                 </details>
@@ -249,31 +282,21 @@ export default function ResidenteReservas() {
                 <p className="px-5 py-3 text-sm text-slate-600 dark:text-slate-300">No tienes reservas próximas.</p>
               ) : (
                 <ul className="divide-y divide-slate-100 dark:divide-slate-700/60">
-                  {proximas.map((r) => (
+                  {pagProximas.visibles.map((r) => (
                     <FilaReserva key={r.id} r={r} nueva={r.id === nuevaId} onCancelar={() => cancelar(r)} />
                   ))}
                 </ul>
               )}
+              <Paginacion {...pagProximas} onCambio={pagProximas.setPagina} etiqueta="Páginas de reservas próximas" />
               {anteriores.length > 0 && (
                 <>
                   <h3 className="border-t border-slate-100 px-5 pt-4 text-xs font-semibold uppercase text-slate-500 dark:border-slate-700/60 dark:text-slate-400">
                     Anteriores
                   </h3>
-                  <ul className="divide-y divide-slate-100 dark:divide-slate-700/60">{anterioresVisibles.map((r) => (
-                      <FilaReserva key={r.id} r={r} nueva={false} />
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-700/60">{pagAnteriores.visibles.map((r) => (
+                      <FilaReserva key={r.id} r={r} nueva={false} onQuitar={() => quitar(r)} />
                     ))}</ul>
-                  {anteriores.length > ANTERIORES_VISIBLES && (
-                    <div className="border-t border-slate-100 px-5 py-2 dark:border-slate-700/60">
-                      <button
-                        type="button"
-                        aria-expanded={verTodasLasAnteriores}
-                        onClick={() => setVerTodasLasAnteriores((v) => !v)}
-                        className="inline-flex items-center rounded text-sm font-medium text-brand-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-sm:min-h-11 dark:text-brand-400"
-                      >
-                        {verTodasLasAnteriores ? "Ver menos" : `Ver todas (${anteriores.length})`}
-                      </button>
-                    </div>
-                  )}
+                  <Paginacion {...pagAnteriores} onCambio={pagAnteriores.setPagina} etiqueta="Páginas de reservas anteriores" />
                 </>
               )}
             </div>

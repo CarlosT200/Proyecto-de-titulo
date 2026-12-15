@@ -130,7 +130,7 @@ npm run prisma:seed                      # lo vuelve a crear
 | 0:45 | ADMIN | Panel con indicadores, alertas y morosidad | Visión del condominio en una pantalla |
 | 1:45 | ADMIN | Gastos comunes: un mes, la unidad morosa, registrar un pago | Cobranza trazable; la app registra pagos, no los procesa |
 | 3:00 | ADMIN | Publicar un comunicado | Llega como notificación a los residentes |
-| 3:30 | RESIDENTE (celular) | Inicio, credencial QR que rota, notificación del comunicado | QR sin datos personales, vence en ~90 s |
+| 3:30 | RESIDENTE (celular) | Inicio, credencial QR que rota, notificación del comunicado | QR sin datos personales, vence en ~60 s |
 | 4:30 | RESIDENTE | «QR para un invitado» → código | Visita de un solo uso, 4 horas |
 | 5:15 | CONSERJE | Validar QR (código manual) → autorizado; repetir → rechazado | Un solo uso, registro de cada acceso |
 | 6:15 | CONSERJE | Registrar encomienda → el residente recibe aviso → entregar | Sin papel, con trazabilidad |

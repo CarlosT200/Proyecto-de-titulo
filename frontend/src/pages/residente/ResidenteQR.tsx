@@ -1,6 +1,6 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { DownloadSimple, Plus, QrCode, ShareNetwork, UserPlus } from "@phosphor-icons/react";
+import { DownloadSimple, QrCode, ShareNetwork, UserPlus } from "@phosphor-icons/react";
 import { qrApi } from "../../api/endpoints";
 import { useAsync } from "../../hooks/useAsync";
 import {
@@ -15,10 +15,12 @@ import {
   Modal,
   PageHeader,
   Spinner,
-  Textarea,
 } from "../../components/ui";
 import { CredencialResidente } from "../../components/CredencialResidente";
-import { formatDia, formatFechaHora, hoyLocal } from "../../lib/format";
+import { BotonQuitar } from "../../components/BotonQuitar";
+import { Paginacion } from "../../components/Paginacion";
+import { usePaginacion } from "../../hooks/usePaginacion";
+import { formatDia, formatFechaHora } from "../../lib/format";
 import { compartirQr } from "../../lib/compartirQr";
 import { horaLocal } from "../../lib/dias";
 import { ESTADO_VISITA_LABEL, ESTADO_VISITA_TONO } from "../../lib/badges";
@@ -32,7 +34,7 @@ import { useAuth } from "../../context/auth";
 // backend/.../qr.service.ts, generarQrResidente), asi que si alguien le
 // saca una foto/captura al codigo, deja de servir apenas rota -- es la
 // razon de ser del temporizador, no solo estetica.
-const ROTACION_SEGUNDOS = 60;
+const ROTACION_SEGUNDOS = 30;
 
 export default function ResidenteQR() {
   const toast = useToast();
@@ -43,7 +45,6 @@ export default function ResidenteQR() {
   const [segundosRestantes, setSegundosRestantes] = useState(ROTACION_SEGUNDOS);
 
   const { data: visitas, cargando, error, recargar } = useAsync(() => qrApi.misVisitas(), []);
-  const [modalAbierto, setModalAbierto] = useState(false);
   const [visitaQr, setVisitaQr] = useState<{ nombre: string; qrDataUrl: string; expiraEn: string; codigoManual: string | null } | null>(null);
   const [modalInvitadoAbierto, setModalInvitadoAbierto] = useState(false);
   const [nombreInvitado, setNombreInvitado] = useState("");
@@ -69,6 +70,7 @@ export default function ResidenteQR() {
       setVisitaQr({ nombre: res.nombreVisita, qrDataUrl: res.qrDataUrl, expiraEn: res.expiraEn, codigoManual: res.codigoManual });
       setModalInvitadoAbierto(false);
       setNombreInvitado("");
+      pagVisitas.setPagina(1);
       recargar();
     } catch (err) {
       setErrorInvitado(mensajeError(err));
@@ -103,6 +105,21 @@ export default function ResidenteQR() {
     }
   }
 
+  async function quitar(id: string, nombre: string, periodoInicio: string) {
+    const ok = await confirmar(
+      `¿Seguro que quieres borrar de tu historial la visita de ${nombre} del ${formatDia(periodoInicio)}? No podrás recuperarla. El condominio conserva su registro de accesos.`,
+      { titulo: "Borrar del historial", textoConfirmar: "Sí, borrar", textoCancelar: "No, volver" }
+    );
+    if (!ok) return;
+    try {
+      await qrApi.ocultarVisita(id);
+      toast.info("Visita borrada de tu historial.");
+      recargar();
+    } catch (err) {
+      toast.error(mensajeError(err, "No se pudo borrar la visita."));
+    }
+  }
+
   async function compartir() {
     if (!visitaQr) return;
     const resultado = await compartirQr(
@@ -115,9 +132,12 @@ export default function ResidenteQR() {
   }
 
   // Vigentes primero (lo que se puede usar), luego el resto, cada grupo del mas reciente al mas antiguo.
-  const visitasOrdenadas = [...(visitas ?? [])].sort(
-    (a, b) => Number(b.estado === "VIGENTE") - Number(a.estado === "VIGENTE") || b.periodoInicio.localeCompare(a.periodoInicio)
-  );
+  // Una visita cuyo horario ya termino se muestra como expirada aunque nadie la haya usado.
+  const visitasOrdenadas = (visitas ?? [])
+    .map((v) => ({ ...v, estado: v.estado === "VIGENTE" && new Date(v.periodoFin).getTime() < Date.now() ? ("EXPIRADA" as const) : v.estado }))
+    .sort((a, b) => Number(b.estado === "VIGENTE") - Number(a.estado === "VIGENTE") || b.periodoInicio.localeCompare(a.periodoInicio));
+
+  const pagVisitas = usePaginacion(visitasOrdenadas);
 
   useEffect(() => {
     generarQrResidente();
@@ -165,66 +185,58 @@ export default function ResidenteQR() {
           <CardHeader
             nivel={2}
             title="Visitas autorizadas"
-            subtitle="Para una visita con fecha y horario definidos."
-            action={
-              <Button size="sm" variant="secondary" className="shrink-0 max-sm:min-h-11" onClick={() => setModalAbierto(true)}>
-                <Plus size={14} weight="bold" aria-hidden /> Registrar
-              </Button>
-            }
+            subtitle="Tus invitados y el estado de cada autorización."
           />
           {cargando && !visitas ? (
             <Spinner />
           ) : error ? (
             <Alert tone="red">{error}</Alert>
           ) : !visitas?.length ? (
-            <EmptyState icon={QrCode} title="Aún no has registrado visitas" />
+            <EmptyState icon={QrCode} title="Aún no tienes visitas" description="Crea un código con «QR para un invitado» y aparecerá aquí." />
           ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-700/60">
-              {visitasOrdenadas.map((v) => {
-                // Una visita cuyo horario ya termino se muestra como expirada aunque nadie la haya usado.
-                const vencida = v.estado === "VIGENTE" && new Date(v.periodoFin).getTime() < Date.now();
-                const estado = vencida ? "EXPIRADA" : v.estado;
-                const vigente = estado === "VIGENTE";
-                return (
-                  <li key={v.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className={clsx("break-words font-medium", vigente ? "text-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300")}>
-                          {v.nombreVisita}
+            <>
+              <ul className="divide-y divide-slate-100 dark:divide-slate-700/60">
+                {pagVisitas.visibles.map((v) => {
+                  const vigente = v.estado === "VIGENTE";
+                  return (
+                    <li key={v.id} className={clsx("relative flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between", !vigente && "max-sm:pr-14")}>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className={clsx("break-words font-medium", vigente ? "text-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300")}>
+                            {v.nombreVisita}
+                          </p>
+                          <Badge tone={ESTADO_VISITA_TONO[v.estado]}>{ESTADO_VISITA_LABEL[v.estado]}</Badge>
+                        </div>
+                        <p className="mt-0.5 text-sm tabular-nums text-slate-600 dark:text-slate-300">
+                          {formatDia(v.periodoInicio)} · {horaLocal(v.periodoInicio)} a {horaLocal(v.periodoFin)}
+                          {v.soloUnUso ? " · un solo uso" : ""}
                         </p>
-                        <Badge tone={ESTADO_VISITA_TONO[estado]}>{ESTADO_VISITA_LABEL[estado]}</Badge>
                       </div>
-                      <p className="mt-0.5 text-sm tabular-nums text-slate-600 dark:text-slate-300">
-                        {formatDia(v.periodoInicio)} · {horaLocal(v.periodoInicio)} a {horaLocal(v.periodoFin)}
-                        {v.soloUnUso ? " · un solo uso" : ""}
-                      </p>
-                    </div>
-                    {vigente && (
-                      <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
-                        <Button size="sm" variant="secondary" className="max-sm:min-h-11" onClick={() => qrDeVisita(v.id, v.nombreVisita, Boolean(v.qrToken))}>
-                          <QrCode size={14} aria-hidden /> {v.qrToken ? "Ver QR" : "Generar QR"}
-                        </Button>
-                        <Button size="sm" variant="secondary" className="text-red-700 max-sm:min-h-11 dark:text-red-300" onClick={() => revocar(v.id, v.nombreVisita)}>
-                          Revocar
-                        </Button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      {vigente ? (
+                        <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+                          <Button size="sm" variant="secondary" className="max-sm:min-h-11" onClick={() => qrDeVisita(v.id, v.nombreVisita, Boolean(v.qrToken))}>
+                            <QrCode size={14} aria-hidden /> {v.qrToken ? "Ver QR" : "Generar QR"}
+                          </Button>
+                          <Button size="sm" variant="secondary" className="text-red-700 max-sm:min-h-11 dark:text-red-300" onClick={() => revocar(v.id, v.nombreVisita)}>
+                            Revocar
+                          </Button>
+                        </div>
+                      ) : (
+                        <BotonQuitar
+                          className="absolute right-2 top-2 sm:static"
+                          etiqueta={`Borrar del historial: ${v.nombreVisita}, ${formatDia(v.periodoInicio)}`}
+                          onClick={() => quitar(v.id, v.nombreVisita, v.periodoInicio)}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <Paginacion {...pagVisitas} onCambio={pagVisitas.setPagina} etiqueta="Páginas del historial de visitas" />
+            </>
           )}
         </Card>
       </div>
-
-      <Modal open={modalAbierto} onClose={() => setModalAbierto(false)} title="Registrar visita">
-        <FormularioVisita
-          onCreado={() => {
-            setModalAbierto(false);
-            recargar();
-          }}
-        />
-      </Modal>
 
       <Modal
         open={modalInvitadoAbierto}
@@ -280,79 +292,5 @@ export default function ResidenteQR() {
         )}
       </Modal>
     </div>
-  );
-}
-
-function FormularioVisita({ onCreado }: { onCreado: () => void }) {
-  const toast = useToast();
-  const [nombreVisita, setNombreVisita] = useState("");
-  const [fecha, setFecha] = useState(hoyLocal());
-  const [horaInicio, setHoraInicio] = useState("09:00");
-  const [horaFin, setHoraFin] = useState("20:00");
-  const [observaciones, setObservaciones] = useState("");
-  const [soloUnUso, setSoloUnUso] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(false);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setCargando(true);
-    try {
-      const periodoInicio = new Date(`${fecha}T${horaInicio}:00`).toISOString();
-      const periodoFin = new Date(`${fecha}T${horaFin}:00`).toISOString();
-      await qrApi.crearVisita({ nombreVisita, fecha, periodoInicio, periodoFin, observaciones: observaciones || undefined, soloUnUso });
-      toast.success("Visita registrada.");
-      onCreado();
-    } catch (err) {
-      setError(mensajeError(err));
-    } finally {
-      setCargando(false);
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <Label htmlFor="campo-qr-2">Nombre de la visita</Label>
-        <Input id="campo-qr-2" required maxLength={120} value={nombreVisita} onChange={(e) => setNombreVisita(e.target.value)} placeholder="Ej: María González" />
-      </div>
-      <div>
-        <Label htmlFor="campo-qr-3">Fecha</Label>
-        <Input id="campo-qr-3"
-          type="date"
-          required
-          min={hoyLocal()}
-          value={fecha}
-          onChange={(e) => setFecha(e.target.value)}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <Label htmlFor="campo-qr-4">Desde</Label>
-          <Input id="campo-qr-4" type="time" required value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} />
-        </div>
-        <div>
-          <Label htmlFor="campo-qr-5">Hasta</Label>
-          <Input id="campo-qr-5" type="time" required value={horaFin} onChange={(e) => setHoraFin(e.target.value)} />
-        </div>
-      </div>
-      <div>
-        <Label htmlFor="campo-qr-6">Observaciones (opcional)</Label>
-        <Textarea id="campo-qr-6" rows={2} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} />
-      </div>
-      {horaInicio && horaFin && horaFin <= horaInicio && <Alert tone="amber">La hora de término debe ser posterior a la de inicio.</Alert>}
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 text-sm text-slate-700 dark:border-slate-600 dark:text-slate-200">
-        <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={soloUnUso} onChange={(e) => setSoloUnUso(e.target.checked)} />
-        Autorización de un solo uso (el QR deja de servir al entrar)
-      </label>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        Avísale a tu visita que registras su nombre para su ingreso al condominio.
-      </p>
-      {error && <Alert tone="red">{error}</Alert>}
-      <Button type="submit" className="w-full" loading={cargando}>
-        Registrar visita
-      </Button>
-    </form>
   );
 }

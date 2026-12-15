@@ -154,6 +154,7 @@ describe("recursos por ID de otro condominio", () => {
     expect((await residenteA.get(`/api/reservas/disponibilidad?espacioComunId=${datos.b.quinchoId}&fecha=${manana()}`)).status).toBe(404);
     expect((await adminA.patch(`/api/reservas/${idsB.reserva}/cancelar`)).status).toBe(404);
     expect((await residenteA.patch(`/api/reservas/${idsB.reserva}/cancelar`)).status).toBe(404);
+    expect((await residenteA.patch(`/api/reservas/${idsB.reserva}/ocultar`)).status).toBe(404);
   });
 
   it("comunicados y documentos de otro condominio no se listan ni se pueden eliminar ni enlazar", async () => {
@@ -178,6 +179,7 @@ describe("recursos por ID de otro condominio", () => {
     expect((await residenteA.post(`/api/qr/visitas/${idsB.visita}/qr`)).status).toBe(404);
     expect((await residenteA.get(`/api/qr/visitas/${idsB.visita}/qr`)).status).toBe(404);
     expect((await residenteA.patch(`/api/qr/visitas/${idsB.visita}/revocar`)).status).toBe(404);
+    expect((await residenteA.patch(`/api/qr/visitas/${idsB.visita}/ocultar`)).status).toBe(404);
   });
 
   it("QR: un conserje de A no puede validar un QR emitido en B (se rechaza y queda registrado)", async () => {
