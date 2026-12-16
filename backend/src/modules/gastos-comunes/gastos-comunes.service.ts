@@ -5,7 +5,6 @@ import { logger } from "../../lib/logger";
 import { AppError, ConflictError, NotFoundError } from "../../lib/errors";
 import { crearNotificacionesMasivas } from "../notificaciones/notificaciones.service";
 import {
-  TOLERANCIA_ALICUOTAS,
   estadoCobro,
   fechaLarga,
   hoyEnChile,
@@ -127,13 +126,13 @@ export interface DatosPeriodo {
   anio: number;
   mes: number;
   fechaVencimiento: string;
-  metodoProrrateo: MetodoProrrateo;
   porcentajeFondoReserva: number;
   partidas: { concepto: string; monto: number }[];
   instruccionesPago?: string;
 }
 
-// Emite el cobro del mes: guarda el detalle de gastos y crea un cobro por cada unidad del condominio.
+// Emite el cobro del mes: guarda el detalle de gastos y crea un cobro por cada unidad del condominio,
+// en partes iguales.
 export async function crearPeriodo(condominioId: string, creadoPorId: string, data: DatosPeriodo, instante: Date = new Date()) {
   const nombre = nombrePeriodo(data.anio, data.mes);
   const vencimiento = aFecha(data.fechaVencimiento);
@@ -149,35 +148,14 @@ export async function crearPeriodo(condominioId: string, creadoPorId: string, da
 
   const departamentos = await prisma.departamento.findMany({
     where: { condominioId },
-    select: { id: true, numero: true, alicuota: true, torre: { select: { nombre: true } } },
+    select: { id: true, numero: true, torre: { select: { nombre: true } } },
   });
   if (departamentos.length === 0) {
     throw new AppError("El condominio no tiene unidades registradas. Agrégalas en Condominio antes de emitir un cobro.", 422);
   }
 
-  let pesosReparto: number[];
-  if (data.metodoProrrateo === MetodoProrrateo.ALICUOTA) {
-    const sinAlicuota = departamentos.filter((d) => d.alicuota === null || Number(d.alicuota) <= 0).length;
-    if (sinAlicuota > 0) {
-      throw new AppError(
-        `${sinAlicuota === 1 ? "Falta la alícuota de 1 unidad" : `Faltan las alícuotas de ${sinAlicuota} unidades`}. Complétalas en "Alícuotas" o reparte en partes iguales.`,
-        422
-      );
-    }
-    pesosReparto = departamentos.map((d) => Number(d.alicuota));
-    const suma = pesosReparto.reduce((a, b) => a + b, 0);
-    if (Math.abs(suma - 100) > TOLERANCIA_ALICUOTAS) {
-      throw new AppError(
-        `Las alícuotas suman ${suma.toLocaleString("es-CL", { maximumFractionDigits: 4 })} % y deben sumar 100 %. Corrígelas en "Alícuotas".`,
-        422
-      );
-    }
-  } else {
-    pesosReparto = departamentos.map(() => 1);
-  }
-
   const totalGastos = data.partidas.reduce((s, p) => s + p.monto, 0);
-  const gastoPorUnidad = repartirMonto(totalGastos, pesosReparto);
+  const gastoPorUnidad = repartirMonto(totalGastos, departamentos.length);
   const cobros = departamentos.map((d, i) => {
     const fondo = recargoFondoReserva(gastoPorUnidad[i], data.porcentajeFondoReserva);
     return {
@@ -200,7 +178,7 @@ export async function crearPeriodo(condominioId: string, creadoPorId: string, da
           anio: data.anio,
           mes: data.mes,
           fechaVencimiento: vencimiento,
-          metodoProrrateo: data.metodoProrrateo,
+          metodoProrrateo: MetodoProrrateo.PARTES_IGUALES,
           porcentajeFondoReserva: data.porcentajeFondoReserva,
           totalGastos,
           instruccionesPago: data.instruccionesPago,
@@ -419,39 +397,6 @@ export async function anularPago(condominioId: string, pagoId: string, anuladoPo
   });
 
   return { monto: pago.monto, unidad: nombreUnidad(pago.cobro.departamento), periodo: nombre };
-}
-
-export async function listarAlicuotas(condominioId: string) {
-  const departamentos = await prisma.departamento.findMany({
-    where: { condominioId },
-    select: { id: true, numero: true, alicuota: true, torre: { select: { nombre: true } } },
-  });
-  const unidades = departamentos
-    .sort(compararUnidades)
-    .map((d) => ({ id: d.id, numero: d.numero, torre: d.torre, alicuota: d.alicuota === null ? null : Number(d.alicuota) }));
-  const suma = unidades.reduce((s, u) => s + (u.alicuota ?? 0), 0);
-  return { unidades, suma: Math.round(suma * 10000) / 10000 };
-}
-
-export async function guardarAlicuotas(
-  condominioId: string,
-  alicuotas: { departamentoId: string; alicuota: number | null }[]
-) {
-  const ids = new Set(alicuotas.map((a) => a.departamentoId));
-  if (ids.size !== alicuotas.length) throw new AppError("Hay unidades repetidas en el envío.", 422);
-
-  const propias = await prisma.departamento.count({ where: { condominioId, id: { in: [...ids] } } });
-  if (propias !== ids.size) throw new NotFoundError("Una de las unidades no pertenece a este condominio.");
-
-  await prisma.$transaction(
-    alicuotas.map((a) =>
-      prisma.departamento.update({
-        where: { id: a.departamentoId },
-        data: { alicuota: a.alicuota === null ? null : Math.round(a.alicuota * 10000) / 10000 },
-      })
-    )
-  );
-  return listarAlicuotas(condominioId);
 }
 
 // ------------------------------------------------------------------

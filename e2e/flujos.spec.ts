@@ -198,11 +198,15 @@ test.describe("reservas", () => {
     await page.keyboard.press("Escape");
     await expect(marcadas).toHaveCount(0);
 
+    // Las que cancela la administracion si quedan en el historial del residente.
+    const admin = await (await page.context().browser()!.newContext()).newPage();
+    await entrar(admin, CUENTAS.admin);
     for (let i = 0; i < 8; i++) {
       const r = await api(page, "POST", "/api/reservas", { espacioComunId: quincho.id, fecha: diaEnChile(3 + i), horaInicio: "10:00", horaFin: "11:00" });
       expect(r.status()).toBe(201);
-      expect((await api(page, "PATCH", `/api/reservas/${(await r.json()).id}/cancelar`)).ok()).toBe(true);
+      expect((await api(admin, "PATCH", `/api/reservas/${(await r.json()).id}/cancelar`)).ok()).toBe(true);
     }
+    await admin.context().close();
     await page.reload();
     const paginas = page.getByRole("navigation", { name: "Páginas de reservas anteriores" });
     await paginas.getByRole("button", { name: "Página 2" }).click();
@@ -217,7 +221,9 @@ test.describe("reservas", () => {
     const creada = await (await api(page, "POST", "/api/reservas", { espacioComunId: quincho.id, fecha: diaEnChile(25), horaInicio: "19:00", horaFin: "20:00" })).json();
     // pendiente: no se puede ocultar, se cancela
     expect((await api(page, "PATCH", `/api/reservas/${creada.id}/ocultar`)).status()).toBe(409);
-    expect((await api(page, "PATCH", `/api/reservas/${creada.id}/cancelar`)).ok()).toBe(true);
+    const admin = await browser.newPage();
+    await entrar(admin, CUENTAS.admin);
+    expect((await api(admin, "PATCH", `/api/reservas/${creada.id}/cancelar`)).ok()).toBe(true);
 
     await page.goto("/reservas");
     const equis = page.getByRole("button", { name: /^Borrar del historial: .*19:00$/ });
@@ -235,12 +241,80 @@ test.describe("reservas", () => {
     await expect(page.getByRole("heading", { name: "Mis reservas" })).toBeVisible();
     await expect(equis).toHaveCount(0);
 
-    const admin = await browser.newPage();
-    await entrar(admin, CUENTAS.admin);
     const todas = await (await api(admin, "GET", "/api/reservas")).json();
     expect(todas.some((r: { id: string }) => r.id === creada.id)).toBe(true);
     await page.close();
     await admin.close();
+  });
+});
+
+test.describe("cancelar, eliminar y avisos", () => {
+  test("al cancelar una reserva sale de la lista del residente; la administración la sigue viendo", async ({ browser }) => {
+    const page = await browser.newPage();
+    await entrar(page, CUENTAS.residente);
+    const espacios = await (await api(page, "GET", "/api/condominio/espacios-comunes?activos=true")).json();
+    const sala = espacios.find((e: { nombre: string }) => e.nombre === "Sala de eventos");
+    const creada = await (await api(page, "POST", "/api/reservas", { espacioComunId: sala.id, fecha: diaEnChile(26), horaInicio: "09:00", horaFin: "10:00" })).json();
+    await page.goto("/reservas");
+    const fila = page.getByRole("listitem").filter({ hasText: "09:00 - 10:00" });
+    await fila.getByRole("button", { name: "Cancelar reserva" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancelar reserva" }).click();
+    await expect(page.getByText("Reserva cancelada y borrada de tu lista.")).toBeVisible();
+    await expect(fila).toHaveCount(0);
+
+    const admin = await browser.newPage();
+    await entrar(admin, CUENTAS.admin);
+    const todas = await (await api(admin, "GET", "/api/reservas")).json();
+    expect(todas.find((r: { id: string }) => r.id === creada.id).estado).toBe("CANCELADA");
+    await page.close();
+    await admin.close();
+  });
+
+  test("al eliminar una multa desaparece también su aviso en la bandeja del residente", async ({ browser }) => {
+    const admin = await browser.newPage();
+    await entrar(admin, CUENTAS.admin);
+    const usuarios = await (await api(admin, "GET", "/api/usuarios")).json();
+    const residente = usuarios.find((u: { email: string }) => u.email === CUENTAS.residente);
+    const multa = await (await api(admin, "POST", "/api/multas", { usuarioId: residente.id, motivo: "Multa por error", fecha: diaEnChile(0), monto: 10000 })).json();
+
+    const page = await browser.newPage();
+    await entrar(page, CUENTAS.residente);
+    await page.getByRole("button", { name: /Notificaciones/ }).click();
+    await expect(page.getByText(/Multa por error/).first()).toBeVisible();
+
+    expect((await api(admin, "DELETE", `/api/multas/${multa.id}`)).ok()).toBe(true);
+    await page.reload();
+    await page.getByRole("button", { name: /Notificaciones/ }).click();
+    await page.getByRole("tab", { name: /Todas/ }).click();
+    await expect(page.getByText(/Multa por error/)).toHaveCount(0);
+    await page.close();
+    await admin.close();
+  });
+
+  test("al tocar una notificación del celular se abre la sección que corresponde", async ({ browser }) => {
+    const contexto = await browser.newContext({ permissions: ["notifications"] });
+    const page = await contexto.newPage();
+    await entrar(page, CUENTAS.residente);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+    });
+    const sw = contexto.serviceWorkers()[0] ?? (await contexto.waitForEvent("serviceworker"));
+    // Se simula el toque dentro del service worker real.
+    const tocar = (datos: { entidadTipo: string; entidadId: string }) =>
+      sw.evaluate(async (data) => {
+        const reg = (self as unknown as { registration: ServiceWorkerRegistration }).registration;
+        await reg.showNotification("Prueba", { data });
+        const [notification] = await reg.getNotifications();
+        const Evento = (self as unknown as { NotificationEvent: new (t: string, i: unknown) => Event }).NotificationEvent;
+        self.dispatchEvent(new Evento("notificationclick", { notification }));
+      }, datos);
+
+    await tocar({ entidadTipo: "Multa", entidadId: "m-1" });
+    await expect(page).toHaveURL(/\/multas$/);
+    await tocar({ entidadTipo: "CobroGastoComun", entidadId: "c-1" });
+    await expect(page).toHaveURL(/\/gastos-comunes\?ver=c-1$/);
+    await contexto.close();
   });
 });
 

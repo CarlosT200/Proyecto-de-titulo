@@ -18,6 +18,7 @@ import {
   Wrench,
 } from "@phosphor-icons/react";
 import { useAuth } from "./context/auth";
+import { AbrirAvisoTocado } from "./components/AbrirAvisoTocado";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AppLayout, NavItem } from "./layouts/AppLayout";
 import { Spinner } from "./components/ui";
@@ -181,6 +182,7 @@ function RoleRouter() {
 export default function App() {
   return (
     <Suspense fallback={<PaginaCargando />}>
+      <AbrirAvisoTocado />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/acceso/:token" element={<AccesoQR />} />

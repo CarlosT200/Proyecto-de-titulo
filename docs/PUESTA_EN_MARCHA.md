@@ -159,7 +159,7 @@ Crear otra base (en Render o Neon), aplicar la estructura con `npm run prisma:mi
 ## 7. Qué revisar antes de entregarla
 
 - [ ] Entrar con la cuenta de administración real y cargar torres, departamentos y espacios.
-- [ ] **Gastos comunes:** si el reglamento de copropiedad fija un porcentaje por unidad, cargarlo en *Gastos comunes → Alícuotas* (deben sumar 100 %); si no, repartir en partes iguales. Emitir el primer cobro, registrar un pago de prueba y anularlo para ver el flujo completo.
+- [ ] **Gastos comunes:** el cobro se reparte en partes iguales. Antes de usarlo, comprobar que el reglamento de copropiedad lo permita: si no dice nada, la ley reparte según los derechos de cada unidad en los bienes comunes (Ley 21.442, art. 6°). Emitir el primer cobro, registrar un pago de prueba y anularlo para ver el flujo completo.
 - [ ] Crear una cuenta de residente, entrar con ella desde el celular y cambiar la contraseña temporal.
 - [ ] Generar un QR de visita y validarlo desde la cuenta de conserjería **con un celular real** (la cámara no se pudo probar en las pruebas automáticas).
 - [ ] Activar notificaciones en el iPhone (Safari → *Compartir* → *Agregar a inicio*, luego activarlas en **Mi perfil**) y probar una alerta SOS.

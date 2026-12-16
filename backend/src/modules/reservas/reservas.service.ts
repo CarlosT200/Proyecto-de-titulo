@@ -158,7 +158,9 @@ export async function cancelarReserva(
 
   return prisma.reserva.update({
     where: { id: reservaId },
-    data: { estado: EstadoReserva.CANCELADA },
+    // La que cancela el propio residente sale de su lista. Si la cancela la administracion se le sigue
+    // mostrando, para que se entere. En ambos casos el registro se conserva.
+    data: { estado: EstadoReserva.CANCELADA, ocultaParaResidente: reserva.usuarioId === usuarioId },
     include: { espacioComun: { select: { nombre: true } } },
   });
 }

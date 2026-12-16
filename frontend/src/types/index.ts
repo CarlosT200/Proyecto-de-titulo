@@ -421,8 +421,3 @@ export interface MiCuentaGastoComun {
     periodo: { anio: number; mes: number; fechaVencimiento: string };
   }[];
 }
-
-export interface AlicuotasGastoComun {
-  unidades: { id: string; numero: string; torre: { nombre: string } | null; alicuota: number | null }[];
-  suma: number;
-}

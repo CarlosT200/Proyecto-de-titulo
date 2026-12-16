@@ -3,7 +3,9 @@ import { EstadoMulta, Rol } from "@prisma/client";
 
 vi.mock("../../lib/prisma", () => ({
   prisma: {
-    multa: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+    multa: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+    notificacion: { deleteMany: vi.fn() },
+    $transaction: vi.fn(),
     usuario: { findMany: vi.fn() },
   },
 }));
@@ -14,7 +16,7 @@ vi.mock("../notificaciones/notificaciones.service", () => ({
 
 import { prisma } from "../../lib/prisma";
 import { crearNotificacion, crearNotificacionesMasivas } from "../notificaciones/notificaciones.service";
-import { actualizarMulta, apelarMulta, resolverApelacion } from "./multas.service";
+import { actualizarMulta, apelarMulta, eliminarMulta, resolverApelacion } from "./multas.service";
 import { apelarMultaSchema, resolverApelacionSchema } from "./multas.schema";
 import { AppError, ConflictError, NotFoundError } from "../../lib/errors";
 
@@ -161,5 +163,20 @@ describe("resolverApelacionSchema", () => {
     expect(resolverApelacionSchema.safeParse({ decision: "RECHAZADA", respuesta: "corta" }).success).toBe(false);
     expect(resolverApelacionSchema.safeParse({ decision: "RECHAZADA" }).success).toBe(false);
     expect(resolverApelacionSchema.safeParse({ decision: "RECHAZADA", respuesta: "a".repeat(501) }).success).toBe(false);
+  });
+});
+
+describe("eliminarMulta", () => {
+  it("borra la multa junto con sus avisos, en una sola operación", async () => {
+    await expect(eliminarMulta("condo-1", "m-1")).resolves.toEqual(MULTA);
+    expect(prisma.notificacion.deleteMany).toHaveBeenCalledWith({ where: { entidadTipo: "Multa", entidadId: "m-1" } });
+    expect(prisma.multa.deleteMany).toHaveBeenCalledWith({ where: { id: "m-1", condominioId: "condo-1" } });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("una multa de otro condominio no se toca, ni sus avisos", async () => {
+    buscar.mockResolvedValue(null);
+    await expect(eliminarMulta("condo-1", "m-ajena")).rejects.toBeInstanceOf(NotFoundError);
+    expect(prisma.notificacion.deleteMany).not.toHaveBeenCalled();
   });
 });

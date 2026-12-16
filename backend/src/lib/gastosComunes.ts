@@ -17,9 +17,6 @@ export const MESES = [
   "diciembre",
 ] as const;
 
-// Margen para aceptar que las alicuotas "suman 100 %" (se guardan con 4 decimales).
-export const TOLERANCIA_ALICUOTAS = 0.01;
-
 // Total mensual maximo: con un fondo de reserva de hasta 100 %, ningun cobro supera el limite
 // de un entero de Postgres.
 export const TOTAL_MAXIMO_MES = 1_000_000_000;
@@ -48,23 +45,12 @@ export function hoyEnChile(instante: Date = new Date()): Date {
   return new Date(`${ahoraEnChile(instante).fecha}T00:00:00.000Z`);
 }
 
-// Reparte `total` pesos entre unidades segun su peso (1 para partes iguales, o la alicuota).
-// Metodo del resto mayor: cada unidad recibe la parte entera de lo que le toca y los pesos que
-// sobran por redondeo van, de a uno, a las de mayor fraccion. Asi la suma calza exacto con el
-// total y nadie paga mas de un peso de diferencia por redondeo.
-export function repartirMonto(total: number, pesosUnidades: number[]): number[] {
-  if (pesosUnidades.length === 0) return [];
-  const suma = pesosUnidades.reduce((a, b) => a + b, 0);
-  if (!(suma > 0)) throw new Error("Los pesos del reparto deben sumar más que cero.");
-
-  const exactos = pesosUnidades.map((p) => (total * p) / suma);
-  const montos = exactos.map((e) => Math.floor(e));
-  const sobrante = total - montos.reduce((a, b) => a + b, 0);
-  const porFraccion = exactos
-    .map((e, i) => ({ i, fraccion: e - Math.floor(e) }))
-    .sort((a, b) => b.fraccion - a.fraccion || a.i - b.i);
-  for (let k = 0; k < sobrante; k++) montos[porFraccion[k % porFraccion.length].i] += 1;
-  return montos;
+// Reparte `total` pesos en partes iguales entre las unidades. Los pesos que sobran por redondeo van, de a
+// uno, a las primeras: asi la suma calza exacto con el total y nadie paga mas de un peso de diferencia.
+export function repartirMonto(total: number, unidades: number): number[] {
+  const base = Math.floor(total / unidades);
+  const sobrante = total - base * unidades;
+  return Array.from({ length: unidades }, (_, i) => base + (i < sobrante ? 1 : 0));
 }
 
 // Recargo del fondo comun de reserva sobre el gasto comun de una unidad.

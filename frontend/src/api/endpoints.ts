@@ -1,11 +1,9 @@
 import { api } from "./client";
 import type {
-  AlicuotasGastoComun,
   ComprobantePago,
   ComprobanteParaRevisar,
   CobroGastoComunDetalle,
   MedioPago,
-  MetodoProrrateo,
   MiCuentaGastoComun,
   PeriodoGastoComun,
   PeriodoGastoComunDetalle,
@@ -287,7 +285,6 @@ export const gastosComunesApi = {
     anio: number;
     mes: number;
     fechaVencimiento: string;
-    metodoProrrateo: MetodoProrrateo;
     porcentajeFondoReserva: number;
     partidas: { concepto: string; monto: number }[];
     instruccionesPago?: string;
@@ -304,9 +301,6 @@ export const gastosComunesApi = {
       .then((r) => r.data),
   anularPago: (pagoId: string, motivo: string) =>
     api.patch(`/gastos-comunes/pagos/${pagoId}/anular`, { motivo }).then((r) => r.data),
-  alicuotas: () => api.get<AlicuotasGastoComun>("/gastos-comunes/alicuotas").then((r) => r.data),
-  guardarAlicuotas: (alicuotas: { departamentoId: string; alicuota: number | null }[]) =>
-    api.put<AlicuotasGastoComun>("/gastos-comunes/alicuotas", { alicuotas }).then((r) => r.data),
   miCuenta: () => api.get<MiCuentaGastoComun>("/gastos-comunes/mi-cuenta").then((r) => r.data),
   // multipart: monto, fechaPago, medio, referencia y el archivo del comprobante
   informarPago: (cobroId: string, datos: FormData) =>

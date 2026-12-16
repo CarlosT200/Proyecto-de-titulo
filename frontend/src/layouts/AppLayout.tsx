@@ -10,6 +10,7 @@ import { notificacionesApi } from "../api/endpoints";
 import { BannerModoDemo } from "../components/BannerModoDemo";
 import { BotonSOS } from "../components/BotonSOS";
 import { CampanaNotificaciones } from "../components/CampanaNotificaciones";
+import { rutaDeNotificacion } from "../lib/rutasNotificacion";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { PieDePagina } from "../components/PieDePagina";
 import { desactivarPush } from "../lib/push";
@@ -31,17 +32,6 @@ const ROL_LABEL: Record<string, string> = {
 // son las mismas para admin y residente (cada uno tiene su propia pagina
 // montada en ese path dentro de su AppLayout); si el rol actual no tiene esa
 // seccion (ej. conserje), el catch-all "*" del router lo manda a su inicio.
-const RUTA_POR_ENTIDAD: Record<string, string> = {
-  Incidencia: "/incidencias",
-  Multa: "/multas",
-  Encomienda: "/encomiendas",
-  Comunicado: "/comunicados",
-  AlertaSos: "/alertas-sos",
-  CobroGastoComun: "/gastos-comunes",
-  // aviso a la administracion: comprobante de pago por revisar
-  ComprobantePago: "/gastos-comunes?vista=comprobantes",
-};
-
 export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNode }) {
   const { usuario, logout } = useAuth();
   const { tema, setTema } = useTheme();
@@ -101,9 +91,13 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
     }
     cargar();
     const intervalo = setInterval(cargar, 30000);
+    // Al volver a la aplicacion (el celular la pausa en segundo plano) no se espera al siguiente ciclo.
+    const alVolver = () => document.visibilityState === "visible" && cargar();
+    document.addEventListener("visibilitychange", alVolver);
     return () => {
       activo = false;
       clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", alVolver);
     };
   }, []);
 
@@ -123,12 +117,8 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
       notificacionesApi.leer(n.id).catch(() => {});
       setNotificaciones((prev) => prev.map((item) => (item.id === n.id ? { ...item, leida: true } : item)));
     }
-    const ruta = n.entidadTipo ? RUTA_POR_ENTIDAD[n.entidadTipo] : undefined;
-    if (!ruta) return;
-    // Incidencias, encomiendas y cobros de gastos comunes abren su detalle directamente (?ver=<id>).
-    const conDetalle =
-      n.entidadId && (n.entidadTipo === "Incidencia" || n.entidadTipo === "Encomienda" || n.entidadTipo === "CobroGastoComun");
-    navigate(conDetalle ? `${ruta}?ver=${encodeURIComponent(n.entidadId!)}` : ruta);
+    const ruta = rutaDeNotificacion(n.entidadTipo, n.entidadId);
+    if (ruta) navigate(ruta);
   }
 
   function eliminarNotificacion(id: string) {
@@ -310,7 +300,7 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
             {/* Campana a la derecha del perfil */}
             <CampanaNotificaciones
               notificaciones={notificaciones}
-              tieneDetalle={(n) => Boolean(n.entidadTipo && RUTA_POR_ENTIDAD[n.entidadTipo])}
+              tieneDetalle={(n) => rutaDeNotificacion(n.entidadTipo) !== null}
               onAbrir={abrirNotificacion}
               onEliminar={eliminarNotificacion}
               onLeerTodas={() => {
@@ -328,7 +318,8 @@ export function AppLayout({ nav, children }: { nav: NavItem[]; children: ReactNo
           </div>
         </header>
         <motion.main
-          key={location.pathname}
+          // "aviso": una notificacion tocada vuelve a cargar la seccion aunque ya se estuviera en ella
+          key={`${location.pathname}${(location.state as { aviso?: number } | null)?.aviso ?? ""}`}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, ease: "easeOut" }}

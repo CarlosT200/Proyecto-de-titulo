@@ -168,6 +168,10 @@ export async function resolverApelacion(
 export async function eliminarMulta(condominioId: string, multaId: string) {
   const multa = await prisma.multa.findFirst({ where: { id: multaId, condominioId }, select: { motivo: true } });
   if (!multa) throw new NotFoundError("Multa no encontrada.");
-  await prisma.multa.deleteMany({ where: { id: multaId, condominioId } });
+  // Sus avisos se van con ella: si no, al residente le queda la notificacion de una multa que no existe.
+  await prisma.$transaction([
+    prisma.notificacion.deleteMany({ where: { entidadTipo: "Multa", entidadId: multaId } }),
+    prisma.multa.deleteMany({ where: { id: multaId, condominioId } }),
+  ]);
   return multa;
 }

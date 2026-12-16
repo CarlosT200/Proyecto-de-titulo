@@ -512,7 +512,7 @@ async function crearGastosComunesDemo(condominioId: string, adminId: string) {
   for (const m of meses) {
     const referencia = new Date(hoy.getFullYear(), hoy.getMonth() - m.atras, 1);
     const totalGastos = m.partidas.reduce((s, x) => s + x.monto, 0);
-    const gasto = repartirMonto(totalGastos, departamentos.map(() => 1));
+    const gasto = repartirMonto(totalGastos, departamentos.length);
     const periodo = await prisma.periodoGastoComun.create({
       data: {
         condominioId,

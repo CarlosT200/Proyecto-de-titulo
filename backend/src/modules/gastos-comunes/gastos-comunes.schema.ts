@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MedioPago, MetodoProrrateo } from "@prisma/client";
+import { MedioPago } from "@prisma/client";
 import { fechaCalendario } from "../../lib/fechas";
 import { TOTAL_MAXIMO_MES } from "../../lib/gastosComunes";
 
@@ -25,7 +25,6 @@ export const crearPeriodoSchema = z
       .max(2100, "Indica un año válido."),
     mes: numeroObligatorio("Indica el mes.", "Indica el mes.").int("Indica el mes.").min(1, "Indica el mes.").max(12, "Indica el mes."),
     fechaVencimiento: fechaCalendario,
-    metodoProrrateo: z.enum(MetodoProrrateo, { error: "Elige cómo repartir el gasto." }),
     porcentajeFondoReserva: numeroObligatorio("Indica el porcentaje del fondo de reserva.", "Indica el porcentaje del fondo de reserva.")
       .int("Usa un porcentaje entero.")
       .min(0, "El porcentaje no puede ser negativo.")
@@ -63,22 +62,6 @@ export const anularPagoSchema = z.object({
     .trim()
     .min(5, "Explica en pocas palabras por qué se anula el pago.")
     .max(300, "El motivo puede tener hasta 300 caracteres."),
-});
-
-export const guardarAlicuotasSchema = z.object({
-  alicuotas: z
-    .array(
-      z.object({
-        departamentoId: z.uuid("Una de las unidades no es válida."),
-        alicuota: z
-          .number({ error: (issue) => (issue.code === "invalid_type" ? "Cada alícuota debe ser un número." : undefined) })
-          .positive("Cada alícuota debe ser mayor a cero.")
-          .max(100, "Una alícuota no puede superar el 100 %.")
-          .nullable(),
-      })
-    )
-    .min(1, "No hay unidades para actualizar.")
-    .max(5000, "Hay demasiadas unidades en un solo envío."),
 });
 
 // Llega como formulario (con el archivo), asi que el monto viene como texto.

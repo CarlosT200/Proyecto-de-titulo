@@ -122,8 +122,6 @@ const RUTAS: Ruta[] = [
   { metodo: "get", ruta: "/api/gastos-comunes/comprobantes", roles: [Rol.ADMIN] },
   { metodo: "patch", ruta: `/api/gastos-comunes/comprobantes/${ID}/aprobar`, roles: [Rol.ADMIN] },
   { metodo: "patch", ruta: `/api/gastos-comunes/comprobantes/${ID}/rechazar`, roles: [Rol.ADMIN] },
-  { metodo: "get", ruta: "/api/gastos-comunes/alicuotas", roles: [Rol.ADMIN] },
-  { metodo: "put", ruta: "/api/gastos-comunes/alicuotas", roles: [Rol.ADMIN] },
 ];
 
 let datos: DatosPrueba;

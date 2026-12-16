@@ -130,7 +130,13 @@ describe("cancelarReserva", () => {
   it("cancela una reserva futura propia", async () => {
     findReserva.mockResolvedValue(reserva());
     await cancelarReserva("condo-1", "u-1", false, "reserva-1");
-    expect(updateReserva).toHaveBeenCalledWith(expect.objectContaining({ data: { estado: EstadoReserva.CANCELADA } }));
+    expect(updateReserva).toHaveBeenCalledWith(expect.objectContaining({ data: { estado: EstadoReserva.CANCELADA, ocultaParaResidente: true } }));
+  });
+
+  it("si la cancela la administración, el residente la sigue viendo como cancelada", async () => {
+    findReserva.mockResolvedValue(reserva());
+    await cancelarReserva("condo-1", "admin-1", true, "reserva-1");
+    expect(updateReserva).toHaveBeenCalledWith(expect.objectContaining({ data: { estado: EstadoReserva.CANCELADA, ocultaParaResidente: false } }));
   });
 
   it("no deja cancelar una reserva que ya finalizó", async () => {

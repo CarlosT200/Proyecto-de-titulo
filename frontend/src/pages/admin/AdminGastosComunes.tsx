@@ -3,10 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import {
   ChartPieSlice,
-  CheckCircle,
   Coins,
   ListBullets,
-  Percent,
   Plus,
   Receipt,
   Trash,
@@ -14,7 +12,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { gastosComunesApi } from "../../api/endpoints";
+import { condominioApi, gastosComunesApi } from "../../api/endpoints";
 import { mensajeError } from "../../api/client";
 import { useAsync } from "../../hooks/useAsync";
 import { useFiltroUrl } from "../../hooks/useFiltroUrl";
@@ -40,11 +38,10 @@ import { RevisionComprobantes } from "../../components/Comprobantes";
 import { formatMonto, hoyLocal } from "../../lib/format";
 import { METODO_PRORRATEO_LABEL } from "../../lib/badges";
 import { MESES, fechaIso, fechaLarga, nombrePeriodo, nombreUnidad, nombresResidentes, porcentaje, tituloPeriodo } from "../../lib/gastosComunes";
-import type { AlicuotasGastoComun, MetodoProrrateo, PeriodoGastoComun, PeriodoGastoComunDetalle } from "../../types";
+import type { PeriodoGastoComun, PeriodoGastoComunDetalle } from "../../types";
 
 const VISTAS = ["cobros", "atrasadas", "comprobantes"] as const;
 const ESTADOS = ["PENDIENTE", "VENCIDO", "PAGADO"] as const;
-const TOLERANCIA_ALICUOTAS = 0.01;
 
 // ------------------------------------------------------------------
 // Emitir el cobro de un mes
@@ -90,16 +87,14 @@ function ModalNuevoCobro({
   const [mes, setMes] = useState(inicial.mes);
   const [vencimiento, setVencimiento] = useState(() => vencimientoSugerido(inicial.anio, inicial.mes));
   const [vencimientoEditado, setVencimientoEditado] = useState(false);
-  const [metodo, setMetodo] = useState<MetodoProrrateo>(ultimo?.metodoProrrateo ?? "PARTES_IGUALES");
   const [fondo, setFondo] = useState(String(ultimo?.porcentajeFondoReserva ?? 5));
   const [filas, setFilas] = useState<FilaPartida[]>([nuevaFila()]);
   const [instrucciones, setInstrucciones] = useState(ultimo?.instruccionesPago ?? "");
   const [copiadoDe, setCopiadoDe] = useState<string | null>(null);
-  const [editandoAlicuotas, setEditandoAlicuotas] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: alicuotas, recargar: recargarAlicuotas } = useAsync(() => gastosComunesApi.alicuotas(), []);
+  const { data: departamentos } = useAsync(() => condominioApi.listarDepartamentos(), []);
 
   function elegirMes(nuevoAnio: number, nuevoMes: number) {
     setAnio(nuevoAnio);
@@ -124,9 +119,7 @@ function ModalNuevoCobro({
     };
   }, [ultimo]);
 
-  const unidades = alicuotas?.unidades.length ?? 0;
-  const faltanAlicuotas = alicuotas ? alicuotas.unidades.filter((u) => !u.alicuota).length : 0;
-  const alicuotasListas = Boolean(alicuotas) && unidades > 0 && faltanAlicuotas === 0 && Math.abs((alicuotas?.suma ?? 0) - 100) <= TOLERANCIA_ALICUOTAS;
+  const unidades = departamentos?.length ?? 0;
 
   const totalGastos = filas.reduce((s, f) => s + (Number.isInteger(Number(f.monto)) && Number(f.monto) > 0 ? Number(f.monto) : 0), 0);
   const porcentajeFondo = Number.isInteger(Number(fondo)) ? Math.min(Math.max(Number(fondo), 0), 100) : 0;
@@ -143,7 +136,6 @@ function ModalNuevoCobro({
     if (partidas.some((p) => p.concepto.length < 2)) return setError("Describe cada gasto (al menos 2 letras).");
     if (partidas.some((p) => !Number.isInteger(p.monto) || p.monto <= 0)) return setError("Cada gasto necesita un monto en pesos, sin decimales.");
     if (!Number.isInteger(Number(fondo)) || Number(fondo) < 0 || Number(fondo) > 100) return setError("El fondo de reserva debe ser un porcentaje entero entre 0 y 100.");
-    if (metodo === "ALICUOTA" && !alicuotasListas) return setError("Para repartir según alícuota, primero completa las alícuotas para que sumen 100 %.");
 
     setEnviando(true);
     try {
@@ -151,7 +143,6 @@ function ModalNuevoCobro({
         anio,
         mes,
         fechaVencimiento: vencimiento,
-        metodoProrrateo: metodo,
         porcentajeFondoReserva: Number(fondo),
         partidas,
         instruccionesPago: instrucciones.trim() || undefined,
@@ -214,40 +205,6 @@ function ModalNuevoCobro({
             />
           </div>
         </div>
-
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">Cómo se reparte entre las unidades</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {(["PARTES_IGUALES", "ALICUOTA"] as const).map((valor) => (
-              <button
-                key={valor}
-                type="button"
-                aria-pressed={metodo === valor}
-                onClick={() => setMetodo(valor)}
-                className={clsx(
-                  "flex min-h-11 items-center justify-center rounded-lg border px-2 text-sm font-medium transition-colors",
-                  metodo === valor
-                    ? "border-brand-500 bg-brand-50 text-brand-700 dark:border-brand-400 dark:bg-brand-500/15 dark:text-brand-200"
-                    : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
-                )}
-              >
-                {METODO_PRORRATEO_LABEL[valor]}
-              </button>
-            ))}
-          </div>
-          {metodo === "ALICUOTA" && alicuotas && !alicuotasListas && (
-            <div className="mt-2 space-y-2">
-              <Alert tone="amber">
-                {faltanAlicuotas > 0
-                  ? `Faltan las alícuotas de ${faltanAlicuotas} de ${unidades} unidades.`
-                  : `Las alícuotas suman ${alicuotas.suma.toLocaleString("es-CL")} % y deben sumar 100 %.`}
-              </Alert>
-              <Button type="button" size="sm" variant="secondary" onClick={() => setEditandoAlicuotas(true)}>
-                <Percent size={14} aria-hidden /> Completar alícuotas
-              </Button>
-            </div>
-          )}
-        </fieldset>
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-slate-700 dark:text-slate-300">Gastos del mes</legend>
@@ -318,14 +275,10 @@ function ModalNuevoCobro({
           {unidades > 0 && (
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {unidades} {unidades === 1 ? "unidad" : "unidades"}
-              {metodo === "PARTES_IGUALES" && totalGastos > 0
-                ? ` · cerca de ${formatMonto(Math.round((totalGastos + totalFondo) / unidades))} cada una`
-                : metodo === "ALICUOTA"
-                  ? " · cada una paga según su alícuota"
-                  : ""}
+              {totalGastos > 0 ? ` · cerca de ${formatMonto(Math.round((totalGastos + totalFondo) / unidades))} cada una, en partes iguales` : ""}
             </p>
           )}
-          {alicuotas && unidades === 0 && (
+          {departamentos && unidades === 0 && (
             <p className="mt-1 text-xs text-red-700 dark:text-red-300">El condominio no tiene unidades. Agrégalas en Condominio antes de emitir.</p>
           )}
         </div>
@@ -351,123 +304,6 @@ function ModalNuevoCobro({
           Emitir cobro de {nombrePeriodo(anio, mes)}
         </Button>
       </form>
-      {editandoAlicuotas && (
-        <ModalAlicuotas
-          onClose={() => {
-            setEditandoAlicuotas(false);
-            recargarAlicuotas();
-          }}
-        />
-      )}
-    </Modal>
-  );
-}
-
-// ------------------------------------------------------------------
-// Alicuotas (porcentaje de cada unidad)
-// ------------------------------------------------------------------
-
-function ModalAlicuotas({ onClose }: { onClose: () => void }) {
-  const toast = useToast();
-  const { data, cargando, error } = useAsync(() => gastosComunesApi.alicuotas(), []);
-  const [valores, setValores] = useState<Record<string, string>>({});
-  const [enviando, setEnviando] = useState(false);
-  const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (data) setValores(Object.fromEntries(data.unidades.map((u) => [u.id, u.alicuota === null ? "" : String(u.alicuota)])));
-  }, [data]);
-
-  const suma = Object.values(valores).reduce((s, v) => s + (Number(v) > 0 ? Number(v) : 0), 0);
-  const sumaRedondeada = Math.round(suma * 10000) / 10000;
-  const cuadra = Math.abs(suma - 100) <= TOLERANCIA_ALICUOTAS;
-
-  function repartirIgual(unidades: AlicuotasGastoComun["unidades"]) {
-    const n = unidades.length;
-    const base = Math.floor((100 / n) * 10000) / 10000;
-    const primera = Math.round((100 - base * (n - 1)) * 10000) / 10000;
-    setValores(Object.fromEntries(unidades.map((u, i) => [u.id, String(i === 0 ? primera : base)])));
-  }
-
-  async function guardar(e: FormEvent) {
-    e.preventDefault();
-    if (!data) return;
-    setErrorGuardar(null);
-    const alicuotas = data.unidades.map((u) => {
-      const texto = (valores[u.id] ?? "").replace(",", ".").trim();
-      return { departamentoId: u.id, alicuota: texto === "" ? null : Number(texto) };
-    });
-    if (alicuotas.some((a) => a.alicuota !== null && (!Number.isFinite(a.alicuota) || a.alicuota <= 0 || a.alicuota > 100))) {
-      return setErrorGuardar("Cada alícuota debe ser un número mayor que 0 y hasta 100.");
-    }
-    setEnviando(true);
-    try {
-      await gastosComunesApi.guardarAlicuotas(alicuotas);
-      toast.success("Alícuotas guardadas.");
-      onClose();
-    } catch (err) {
-      setErrorGuardar(mensajeError(err));
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <Modal open onClose={onClose} title="Alícuotas de las unidades">
-      {cargando && !data ? (
-        <Spinner />
-      ) : error || !data ? (
-        <Alert tone="red">{error ?? "No se pudieron cargar las unidades."}</Alert>
-      ) : data.unidades.length === 0 ? (
-        <EmptyState icon={Percent} title="No hay unidades registradas" description="Agrégalas en Condominio." />
-      ) : (
-        <form onSubmit={guardar} className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Porcentaje de los gastos comunes que paga cada unidad, según el reglamento de copropiedad. Entre todas deben sumar 100 %.
-            Solo se usan si el cobro se reparte según alícuota.
-          </p>
-          <Button type="button" size="sm" variant="secondary" onClick={() => repartirIgual(data.unidades)}>
-            Repartir en partes iguales
-          </Button>
-          <ul className="max-h-[45vh] divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-700/60 dark:border-slate-700">
-            {data.unidades.map((u) => (
-              <li key={u.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                <label htmlFor={`campo-alicuota-${u.id}`} className="text-sm text-slate-700 dark:text-slate-200">
-                  {nombreUnidad(u)}
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    id={`campo-alicuota-${u.id}`}
-                    className="w-28 text-right"
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={100}
-                    step="0.0001"
-                    value={valores[u.id] ?? ""}
-                    onChange={(e) => setValores((v) => ({ ...v, [u.id]: e.target.value }))}
-                  />
-                  <span className="text-sm text-slate-500 dark:text-slate-400">%</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p
-            className={clsx(
-              "flex items-center gap-1.5 text-sm font-medium",
-              cuadra ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"
-            )}
-          >
-            {cuadra ? <CheckCircle size={16} weight="fill" aria-hidden /> : <WarningCircle size={16} weight="fill" aria-hidden />}
-            Suman {sumaRedondeada.toLocaleString("es-CL", { maximumFractionDigits: 4 })} %
-            {cuadra ? "" : " (deben sumar 100 %)"}
-          </p>
-          {errorGuardar && <Alert tone="red">{errorGuardar}</Alert>}
-          <Button type="submit" className="w-full" loading={enviando}>
-            Guardar alícuotas
-          </Button>
-        </form>
-      )}
     </Modal>
   );
 }
@@ -503,7 +339,7 @@ export default function AdminGastosComunes() {
   const vista = vistaUrl || "cobros";
   const [estado, setEstado] = useFiltroUrl("estado", ESTADOS);
   const [busqueda, setBusqueda] = useState("");
-  const [modal, setModal] = useState<"nuevo" | "alicuotas" | "gastos" | null>(null);
+  const [modal, setModal] = useState<"nuevo" | "gastos" | null>(null);
   const [pagarDirecto, setPagarDirecto] = useState(false);
   const [nuevoPeriodo, setNuevoPeriodo] = useState(false);
 
@@ -593,14 +429,9 @@ export default function AdminGastosComunes() {
         title="Gastos comunes"
         subtitle="Emite el cobro de cada mes, registra los pagos y revisa qué unidades están atrasadas."
         action={
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-            <Button variant="secondary" onClick={() => setModal("alicuotas")}>
-              <Percent size={16} aria-hidden /> Alícuotas
-            </Button>
-            <Button onClick={() => setModal("nuevo")} disabled={!periodos.data}>
-              <Plus size={16} aria-hidden /> Nuevo cobro
-            </Button>
-          </div>
+          <Button className="w-full sm:w-auto" onClick={() => setModal("nuevo")} disabled={!periodos.data}>
+            <Plus size={16} aria-hidden /> Nuevo cobro
+          </Button>
         }
       />
 
@@ -955,7 +786,6 @@ export default function AdminGastosComunes() {
           }}
         />
       )}
-      {modal === "alicuotas" && <ModalAlicuotas onClose={() => setModal(null)} />}
       {modal === "gastos" && detalle.data && (
         <Modal open onClose={() => setModal(null)} title={`Gastos de ${nombrePeriodo(detalle.data.anio, detalle.data.mes)}`}>
           <div className="space-y-4">

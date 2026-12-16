@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { anularPagoSchema, crearPeriodoSchema, guardarAlicuotasSchema, registrarPagoSchema } from "./gastos-comunes.schema";
+import { anularPagoSchema, crearPeriodoSchema, registrarPagoSchema } from "./gastos-comunes.schema";
 import * as service from "./gastos-comunes.service";
 import { auditar } from "../auditoria/auditoria.service";
 import { pesos } from "../../lib/gastosComunes";
@@ -59,22 +59,6 @@ export async function anularPagoController(req: Request, res: Response) {
     req.params.id
   );
   res.json(anulado);
-}
-
-export async function listarAlicuotasController(req: Request, res: Response) {
-  res.json(await service.listarAlicuotas(req.auth!.condominioId));
-}
-
-export async function guardarAlicuotasController(req: Request, res: Response) {
-  const { alicuotas } = guardarAlicuotasSchema.parse(req.body);
-  const resultado = await service.guardarAlicuotas(req.auth!.condominioId, alicuotas);
-  await auditar(
-    req,
-    "ACTUALIZAR",
-    "GastoComun",
-    `Actualizó las alícuotas de prorrateo (${alicuotas.length} ${alicuotas.length === 1 ? "unidad" : "unidades"}).`
-  );
-  res.json(resultado);
 }
 
 export async function miCuentaController(req: Request, res: Response) {

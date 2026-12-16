@@ -140,7 +140,7 @@ export default function ResidenteReservas() {
 
   // Si la cancelacion falla se avisa (antes quedaba en silencio).
   async function cancelar(r: Reserva) {
-    const ok = await confirmar(`¿Cancelar tu reserva de ${r.espacioComun.nombre}?`, {
+    const ok = await confirmar(`¿Cancelar tu reserva de ${r.espacioComun.nombre} del ${formatFecha(r.fecha)}? Se borrará de tu lista.`, {
       titulo: "Cancelar reserva",
       textoConfirmar: "Cancelar reserva",
       textoCancelar: "Volver",
@@ -148,7 +148,7 @@ export default function ResidenteReservas() {
     if (!ok) return;
     try {
       await reservasApi.cancelar(r.id);
-      toast.info("Reserva cancelada.");
+      toast.info("Reserva cancelada y borrada de tu lista.");
       recargarReservas();
       setVersionCalendario((v) => v + 1);
     } catch (err) {

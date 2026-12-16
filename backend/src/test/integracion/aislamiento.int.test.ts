@@ -74,7 +74,6 @@ beforeAll(async () => {
     mes: 1,
     // el vencimiento no puede ser anterior a hoy
     fechaVencimiento: manana(),
-    metodoProrrateo: "PARTES_IGUALES",
     porcentajeFondoReserva: 0,
     partidas: [{ concepto: "Aseo", monto: 100000 }],
   });

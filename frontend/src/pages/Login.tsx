@@ -64,9 +64,10 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   // Si el conserje abrio un QR con la camara del celular y su sesion habia vencido, despues
-  // de iniciar sesion vuelve a ese QR en vez de caer en el inicio.
+  // de iniciar sesion vuelve a ese QR en vez de caer en el inicio. Lo mismo con la seccion de una
+  // notificacion. Solo rutas internas.
   const volverA = (location.state as { volverA?: string } | null)?.volverA;
-  const destino = volverA?.startsWith("/acceso/") ? volverA : "/";
+  const destino = volverA && /^\/(?![/\\])/.test(volverA) ? volverA : "/";
   // El servidor decide si se muestran las cuentas de demostracion (ocultas en produccion) y si el
   // SOS esta en modo demostracion (se indica aqui para poder comprobarlo antes de entrar).
   const configPublica = useConfigPublica();

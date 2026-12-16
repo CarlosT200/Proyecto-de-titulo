@@ -107,7 +107,6 @@ describe("comprobantes de pago", () => {
       anio: 2026,
       mes: 2,
       fechaVencimiento: manana(),
-      metodoProrrateo: "PARTES_IGUALES",
       porcentajeFondoReserva: 0,
       partidas: [{ concepto: "Aseo", monto: 100000 }],
     });

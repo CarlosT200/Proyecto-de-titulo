@@ -154,8 +154,8 @@ model Departamento {
   condominioId String
   torreId      String?
   numero       String
-  // Porcentaje de los gastos comunes que paga la unidad (prorrateo). Opcional: solo se usa si el
-  // cobro del mes se reparte "según alícuota".
+  // Sin uso desde diciembre de 2026 (el cobro se reparte en partes iguales). Se conserva la columna para
+  // no perder datos de condominios que la hubieran cargado.
   alicuota     Decimal? @db.Decimal(7, 4)
 
   condominio       Condominio        @relation(fields: [condominioId], references: [id], onDelete: Cascade)

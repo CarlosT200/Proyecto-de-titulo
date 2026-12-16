@@ -25,7 +25,6 @@ import {
   anularPago,
   crearPeriodo,
   eliminarPeriodo,
-  guardarAlicuotas,
   listarMorosidad,
   obtenerCobro,
   obtenerMiCuenta,
@@ -44,7 +43,6 @@ const PERIODO = {
   anio: 2026,
   mes: 10,
   fechaVencimiento: "2026-11-10",
-  metodoProrrateo: MetodoProrrateo.PARTES_IGUALES,
   porcentajeFondoReserva: 5,
   partidas: [
     { concepto: "Remuneraciones", monto: 600_000 },
@@ -53,9 +51,9 @@ const PERIODO = {
 };
 
 const DEPTOS = [
-  { id: "d-1", numero: "101", alicuota: null, torre: TORRE_A },
-  { id: "d-2", numero: "102", alicuota: null, torre: TORRE_A },
-  { id: "d-3", numero: "201", alicuota: null, torre: { nombre: "Torre B" } },
+  { id: "d-1", numero: "101", torre: TORRE_A },
+  { id: "d-2", numero: "102", torre: TORRE_A },
+  { id: "d-3", numero: "201", torre: { nombre: "Torre B" } },
 ];
 
 beforeEach(() => {
@@ -94,29 +92,11 @@ describe("crearPeriodo", () => {
     });
   });
 
-  it("reparte según alícuota cuando todas suman 100 %", async () => {
-    p.departamento.findMany.mockResolvedValue([
-      { ...DEPTOS[0], alicuota: new Prisma.Decimal("50") },
-      { ...DEPTOS[1], alicuota: new Prisma.Decimal("30") },
-      { ...DEPTOS[2], alicuota: new Prisma.Decimal("20") },
-    ]);
-    await crearPeriodo("condo-1", "admin-1", { ...PERIODO, metodoProrrateo: MetodoProrrateo.ALICUOTA, porcentajeFondoReserva: 0 }, AHORA);
-    const cobros = p.cobroGastoComun.createMany.mock.calls[0][0].data;
-    expect(cobros.map((c: { montoTotal: number }) => c.montoTotal)).toEqual([500_000, 300_000, 200_000]);
-  });
-
-  it("no emite si faltan alícuotas o no suman 100 %", async () => {
-    p.departamento.findMany.mockResolvedValue([{ ...DEPTOS[0], alicuota: new Prisma.Decimal("60") }, DEPTOS[1], DEPTOS[2]]);
-    const conAlicuota = { ...PERIODO, metodoProrrateo: MetodoProrrateo.ALICUOTA };
-    await expect(crearPeriodo("condo-1", "admin-1", conAlicuota, AHORA)).rejects.toThrow("Faltan las alícuotas de 2 unidades");
-
-    p.departamento.findMany.mockResolvedValue([
-      { ...DEPTOS[0], alicuota: new Prisma.Decimal("60") },
-      { ...DEPTOS[1], alicuota: new Prisma.Decimal("30") },
-      { ...DEPTOS[2], alicuota: new Prisma.Decimal("5.5") },
-    ]);
-    await expect(crearPeriodo("condo-1", "admin-1", conAlicuota, AHORA)).rejects.toThrow("suman 95,5 %");
-    expect(p.cobroGastoComun.createMany).not.toHaveBeenCalled();
+  it("siempre reparte en partes iguales y lo deja registrado en el cobro", async () => {
+    await crearPeriodo("condo-1", "admin-1", { ...PERIODO, porcentajeFondoReserva: 0 }, AHORA);
+    expect(p.periodoGastoComun.create.mock.calls[0][0].data.metodoProrrateo).toBe(MetodoProrrateo.PARTES_IGUALES);
+    const montos = p.cobroGastoComun.createMany.mock.calls[0][0].data.map((c: { montoTotal: number }) => c.montoTotal);
+    expect(Math.max(...montos) - Math.min(...montos)).toBeLessThanOrEqual(1);
   });
 
   it("rechaza un mes ya emitido, un vencimiento pasado y un condominio sin unidades", async () => {
@@ -325,25 +305,5 @@ describe("obtenerCobro y obtenerMiCuenta", () => {
     p.usuario.findUnique.mockResolvedValue({ departamento: null });
     const r = await obtenerMiCuenta("r-1", AHORA);
     expect(r).toMatchObject({ unidad: null, saldoPendiente: 0, cobros: [] });
-  });
-});
-
-describe("guardarAlicuotas", () => {
-  it("rechaza unidades repetidas o de otro condominio", async () => {
-    await expect(
-      guardarAlicuotas("condo-1", [
-        { departamentoId: "d-1", alicuota: 50 },
-        { departamentoId: "d-1", alicuota: 50 },
-      ])
-    ).rejects.toThrow("repetidas");
-
-    p.departamento.count.mockResolvedValue(1);
-    await expect(
-      guardarAlicuotas("condo-1", [
-        { departamentoId: "d-1", alicuota: 50 },
-        { departamentoId: "d-otro", alicuota: 50 },
-      ])
-    ).rejects.toBeInstanceOf(NotFoundError);
-    expect(p.departamento.update).not.toHaveBeenCalled();
   });
 });

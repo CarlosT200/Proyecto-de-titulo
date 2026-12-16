@@ -5,32 +5,23 @@ const sumar = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 describe("repartirMonto", () => {
   it("reparte en partes iguales y la suma calza exacto con el total", () => {
-    const montos = repartirMonto(1_000_000, [1, 1, 1]);
+    const montos = repartirMonto(1_000_000, 3);
     expect(sumar(montos)).toBe(1_000_000);
     expect(Math.max(...montos) - Math.min(...montos)).toBeLessThanOrEqual(1);
     expect(montos).toEqual([333_334, 333_333, 333_333]);
   });
 
-  it("reparte según alícuota", () => {
-    expect(repartirMonto(2_000_000, [50, 30, 20])).toEqual([1_000_000, 600_000, 400_000]);
-  });
-
-  it("con alícuotas con decimales, el redondeo nunca deja pesos sin cobrar ni de más", () => {
-    const alicuotas = [12.3456, 7.6544, 33.3333, 33.3333, 13.3334];
+  it("el redondeo nunca deja pesos sin cobrar ni de más", () => {
     for (const total of [1, 999, 1_234_567, 987_654_321]) {
-      const montos = repartirMonto(total, alicuotas);
+      const montos = repartirMonto(total, 7);
       expect(sumar(montos)).toBe(total);
-      montos.forEach((m, i) => expect(Math.abs(m - (total * alicuotas[i]) / 100)).toBeLessThan(1));
+      expect(Math.max(...montos) - Math.min(...montos)).toBeLessThanOrEqual(1);
     }
   });
 
   it("una sola unidad paga todo, y sin unidades no hay cobros", () => {
-    expect(repartirMonto(45_990, [1])).toEqual([45_990]);
-    expect(repartirMonto(45_990, [])).toEqual([]);
-  });
-
-  it("rechaza pesos que suman cero", () => {
-    expect(() => repartirMonto(100, [0, 0])).toThrow();
+    expect(repartirMonto(45_990, 1)).toEqual([45_990]);
+    expect(repartirMonto(45_990, 0)).toEqual([]);
   });
 });
 

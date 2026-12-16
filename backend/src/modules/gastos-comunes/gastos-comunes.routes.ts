@@ -33,7 +33,5 @@ router.patch("/pagos/:id/anular", requireRole(Rol.ADMIN), asyncHandler(controlle
 router.get("/comprobantes", requireRole(Rol.ADMIN), asyncHandler(comprobantes.listarComprobantesController));
 router.patch("/comprobantes/:id/aprobar", requireRole(Rol.ADMIN), asyncHandler(comprobantes.aprobarComprobanteController));
 router.patch("/comprobantes/:id/rechazar", requireRole(Rol.ADMIN), asyncHandler(comprobantes.rechazarComprobanteController));
-router.get("/alicuotas", requireRole(Rol.ADMIN), asyncHandler(controller.listarAlicuotasController));
-router.put("/alicuotas", requireRole(Rol.ADMIN), asyncHandler(controller.guardarAlicuotasController));
 
 export default router;
