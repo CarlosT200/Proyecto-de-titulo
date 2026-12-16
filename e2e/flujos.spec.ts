@@ -292,7 +292,7 @@ test.describe("cancelar, eliminar y avisos", () => {
   });
 
   test("al tocar una notificación del celular se abre la sección que corresponde", async ({ browser }) => {
-    const contexto = await browser.newContext({ permissions: ["notifications"] });
+    const contexto = await browser.newContext();
     const page = await contexto.newPage();
     await entrar(page, CUENTAS.residente);
     await page.evaluate(async () => {
@@ -300,14 +300,14 @@ test.describe("cancelar, eliminar y avisos", () => {
       await navigator.serviceWorker.ready;
     });
     const sw = contexto.serviceWorkers()[0] ?? (await contexto.waitForEvent("serviceworker"));
-    // Se simula el toque dentro del service worker real.
+    // Se simula el toque dentro del service worker real, sin mostrar la notificacion: el navegador de la
+    // integracion continua no da permiso para mostrarlas.
     const tocar = (datos: { entidadTipo: string; entidadId: string }) =>
       sw.evaluate(async (data) => {
-        const reg = (self as unknown as { registration: ServiceWorkerRegistration }).registration;
-        await reg.showNotification("Prueba", { data });
-        const [notification] = await reg.getNotifications();
-        const Evento = (self as unknown as { NotificationEvent: new (t: string, i: unknown) => Event }).NotificationEvent;
-        self.dispatchEvent(new Evento("notificationclick", { notification }));
+        const Evento = (self as unknown as { ExtendableEvent: new (tipo: string) => Event }).ExtendableEvent;
+        const evento = new Evento("notificationclick");
+        Object.defineProperty(evento, "notification", { value: { data, close: () => undefined } });
+        self.dispatchEvent(evento);
       }, datos);
 
     await tocar({ entidadTipo: "Multa", entidadId: "m-1" });
